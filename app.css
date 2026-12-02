@@ -10,7 +10,9 @@
   --font:Pretendard Variable,Pretendard,-apple-system,BlinkMacSystemFont,'Apple SD Gothic Neo','Noto Sans KR',sans-serif;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;overscroll-behavior:none}
+html,body{margin:0;height:100%;overscroll-behavior:none;overflow:hidden}
+/* 키보드가 올라와도 페이지 전체가 밀려 올라가지 않도록 고정합니다 */
+body{position:fixed;inset:0;width:100%}
 body{font-family:var(--font);letter-spacing:-0.02em;color:#000;background:#fff;-webkit-text-size-adjust:100%}
 button,input,textarea,select{font:inherit;letter-spacing:inherit;color:inherit}
 button{cursor:pointer}
@@ -19,7 +21,7 @@ button{cursor:pointer}
 
 #wall{position:fixed;inset:0;z-index:0;background:#fff;overflow:hidden}
 #wall svg{position:absolute;inset:0;width:100%;height:100%}
-#app{position:relative;z-index:1;display:flex;flex-direction:column;height:100dvh}
+#app{position:relative;z-index:1;display:flex;flex-direction:column;height:var(--app-h,100dvh);width:100%;overflow:hidden}
 
 /* ---------- 공통: 헤더 ---------- */
 #top{flex-shrink:0;padding-top:var(--safe-top)}
@@ -51,8 +53,11 @@ button{cursor:pointer}
 
 /* ---------- 공통: 입력창 ---------- */
 #composer{flex-shrink:0;display:flex;align-items:flex-end;gap:6px;padding:6px 10px max(8px, calc(var(--safe-bottom) - 12px))}
-#composer .field{flex:1;display:flex;align-items:flex-end;min-height:38px}
+#composer .field{flex:1;min-width:0;display:flex;align-items:flex-end;min-height:38px}
 #composer .pill{flex:1;min-width:0;display:flex;align-items:flex-end}
+#msg{width:100%}
+/* 키보드가 올라오면 홈 바 여백이 필요 없습니다 */
+body.kb-open #composer{padding-bottom:8px!important}
 .emoji{display:none}
 #msg{flex:1;min-width:0;border:0;outline:0;background:transparent;resize:none;font-size:16px;line-height:20px;padding:8px 0;height:36px;max-height:120px;display:block}
 #btn-send{width:44px;height:36px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0}

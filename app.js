@@ -861,6 +861,29 @@ $('#btn-proactive-now').addEventListener('click', async () => {
 });
 
 // ------------------------------------------------------------------ boot
+// ------------------------------------------------------------------ 키보드 대응 (iOS)
+// 키보드가 올라오면 보이는 영역 높이에 앱을 맞추고, 페이지가 위로 밀리지 않게 되돌립니다.
+(function keepLayoutWithKeyboard() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const list = () => $('#list');
+  let fullH = window.innerHeight;
+  const fit = () => {
+    const l = list();
+    const nearBottom = l.scrollHeight - l.scrollTop - l.clientHeight < 80;
+    document.documentElement.style.setProperty('--app-h', vv.height + 'px');
+    $('#app').style.transform = vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
+    if (vv.height > fullH) fullH = vv.height;
+    document.body.classList.toggle('kb-open', fullH - vv.height > 120);
+    window.scrollTo(0, 0);
+    if (nearBottom) l.scrollTop = l.scrollHeight;
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+  window.addEventListener('orientationchange', () => { fullH = 0; setTimeout(fit, 300); });
+  fit();
+})();
+
 (async function boot() {
   try { state.wallImage = await getBlob('wallImage'); } catch (e) { /* 없음 */ }
   applyTheme();

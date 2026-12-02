@@ -2,7 +2,7 @@
 //  서비스워커 · 오프라인 캐시 + 푸시 알림
 //  푸시는 내용 없이 오고, 여기서 서버의 /api/peek을 읽어 알림을 띄웁니다.
 // =====================================================================
-const CACHE = 'cc-app-v8';
+const CACHE = 'cc-app-v9';
 const ASSETS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
