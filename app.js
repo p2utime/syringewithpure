@@ -157,7 +157,7 @@ function applyTheme(s = state.settings) {
   const ht = s.theme === 'kakao' && s.halftone;
   st.setProperty('--pc-dots', ht ? 'radial-gradient(rgba(255,255,255,.13) .8px,transparent 1.2px) 0 0/5px 5px' : 'none');
   st.setProperty('--npc-dots', ht ? `radial-gradient(rgba(${rgb.join(',')},.07) .8px,transparent 1.2px) 0 0/5px 5px` : 'none');
-  document.querySelector('meta[name=theme-color]').setAttribute('content', s.theme === 'kakao' ? '#F7F9FC' : '#F6F6F8');
+  document.querySelector('meta[name=theme-color]').setAttribute('content', '#FFFFFF');
   paintWall($('#wall'), s, state.wallImage);
 }
 

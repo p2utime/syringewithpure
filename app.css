@@ -50,7 +50,7 @@ button{cursor:pointer}
 .notice button{margin-left:6px;border:0;background:none;color:var(--accent-text);font-weight:600;font-size:12px;padding:6px}
 
 /* ---------- 공통: 입력창 ---------- */
-#composer{flex-shrink:0;display:flex;align-items:flex-end;gap:6px;padding:6px 10px calc(8px + var(--safe-bottom))}
+#composer{flex-shrink:0;display:flex;align-items:flex-end;gap:6px;padding:6px 10px max(8px, calc(var(--safe-bottom) - 12px))}
 #composer .field{flex:1;display:flex;align-items:flex-end;min-height:38px}
 #composer .pill{flex:1;min-width:0;display:flex;align-items:flex-end}
 .emoji{display:none}
@@ -70,7 +70,7 @@ button{cursor:pointer}
    테마 A · 아이메시지
    ================================================================ */
 .theme-imessage #wall{background:#fff}
-.theme-imessage #top{background:rgba(246,246,248,.94);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid #E1E1E5}
+.theme-imessage #top{background:rgba(255,255,255,.94);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);border-bottom:1px solid #E1E1E5}
 .theme-imessage .top-in{display:flex;align-items:flex-start;justify-content:space-between;padding:6px 8px 10px}
 .theme-imessage .top-in .icon-btn{color:var(--accent-ink)}
 .theme-imessage .who{display:flex;flex-direction:column;align-items:center;gap:5px;border:0;background:none;padding:0}
@@ -96,7 +96,7 @@ button{cursor:pointer}
    테마 E · 카카오톡 (클리닉 블루)
    ================================================================ */
 .theme-kakao{color:#1B2128;letter-spacing:-0.025em}
-.theme-kakao #top{background:transparent}
+.theme-kakao #top{background:linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,.82) 45%,rgba(255,255,255,0) 100%)}
 .theme-kakao .top-in{display:flex;align-items:center;gap:0;padding:2px 4px 6px}
 .theme-kakao .top-in .deco{width:40px}
 .theme-kakao .top-in .icon-btn{color:#1B2128}
@@ -132,7 +132,7 @@ button{cursor:pointer}
 .theme-kakao .typing-wrap{padding:12px 15px;border-radius:20px;color:#383838;border:1.5px solid rgba(255,255,255,.95);background:linear-gradient(145deg,rgba(255,255,255,.92),rgba(233,233,235,.82));box-shadow:0 3px 10px rgba(0,0,0,.08)}
 .theme-kakao .typing i{width:6px;height:6px;background:var(--accent)}
 .theme-kakao .receipt{display:none}
-.theme-kakao #composer{align-items:flex-end;gap:6px;padding:7px 8px calc(7px + var(--safe-bottom)) 4px;background:#FFFFFF}
+.theme-kakao #composer{align-items:flex-end;gap:6px;padding:7px 8px max(7px, calc(var(--safe-bottom) - 12px)) 4px;background:#FFFFFF}
 .theme-kakao #btn-photo{width:40px;height:38px}
 .theme-kakao #composer .field{gap:6px}
 .theme-kakao #composer .pill{background:#F2F4F7;border-radius:19px;padding:0 4px 0 14px;min-height:38px}
@@ -148,7 +148,7 @@ button{cursor:pointer}
    설정 화면
    ================================================================ */
 #settings{position:fixed;inset:0;z-index:10;background:#F2F2F7;color:#000;overflow-y:auto;-webkit-overflow-scrolling:touch;letter-spacing:-0.02em}
-.set-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:calc(6px + var(--safe-top)) 6px 8px;background:rgba(242,242,247,.94);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.set-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:calc(6px + var(--safe-top)) 6px 8px;background:rgba(255,255,255,.94);border-bottom:1px solid #E5E5EA;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 .set-top h1{margin:0;font-size:17px;font-weight:600}
 .link-btn{height:44px;padding:0 10px;border:0;background:none;font-size:16px;color:var(--accent-ink)}
 .link-btn.strong{font-weight:600}
