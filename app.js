@@ -384,7 +384,9 @@ function renderList(forceBottom) {
     }
   }
   if (state.error) {
-    html += `<div class="notice">답장을 받지 못했습니다.<button type="button" id="retry">다시 시도</button></div>`;
+    html += state.error === 'busy'
+      ? `<div class="notice">지금 AI 서버가 붐빕니다. 잠시 뒤 다시 시도해야 합니다.<button type="button" id="retry">다시 시도</button></div>`
+      : `<div class="notice">답장을 받지 못했습니다.<button type="button" id="retry">다시 시도</button></div>`;
   }
   list.innerHTML = html;
   if (forceBottom || nearBottom) list.scrollTop = list.scrollHeight;
@@ -579,6 +581,13 @@ async function reply(attempt = 0) {
       return;
     }
 
+    if (data.busy) {
+      // AI 서버가 붐빔: 몇 번 다시 시도해도 안 되면 다시 보내기 안내
+      state.typing = false;
+      state.error = 'busy';
+      renderList();
+      return;
+    }
     if (data.quota) {
       if (data.short && attempt < 3) {
         // 분당 한도: 잠깐 기다렸다가 다시 시도합니다 (입력 중 표시 유지)
@@ -872,15 +881,27 @@ $('#btn-proactive-now').addEventListener('click', async () => {
     const l = list();
     const nearBottom = l.scrollHeight - l.scrollTop - l.clientHeight < 80;
     document.documentElement.style.setProperty('--app-h', vv.height + 'px');
-    $('#app').style.transform = vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
+    const shift = vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
+    $('#app').style.transform = shift;
+    $('#settings').style.transform = shift;
     if (vv.offsetLeft) window.scrollTo(0, 0);
     if (vv.height > fullH) fullH = vv.height;
     document.body.classList.toggle('kb-open', fullH - vv.height > 120);
     window.scrollTo(0, 0);
     if (nearBottom) l.scrollTop = l.scrollHeight;
   };
-  vv.addEventListener('resize', fit);
+  vv.addEventListener('resize', () => {
+    fit();
+    // 설정 화면에서 누른 입력칸이 키보드에 가리지 않게, 설정 화면 안에서 스크롤합니다
+    const el = document.activeElement;
+    if (el && el.closest && el.closest('#settings')) setTimeout(() => el.scrollIntoView({ block: 'center' }), 60);
+  });
   vv.addEventListener('scroll', fit);
+  document.addEventListener('focusin', (e) => {
+    if (e.target.closest && e.target.closest('#settings') && document.body.classList.contains('kb-open')) {
+      setTimeout(() => e.target.scrollIntoView({ block: 'center' }), 60);
+    }
+  });
   window.addEventListener('orientationchange', () => { fullH = 0; setTimeout(fit, 300); });
   fit();
 })();

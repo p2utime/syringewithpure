@@ -154,7 +154,7 @@ body.kb-open::after{content:'';position:fixed;left:0;right:0;top:calc(var(--app-
 /* ================================================================
    설정 화면
    ================================================================ */
-#settings{position:fixed;inset:0;z-index:10;background:#F2F2F7;color:#000;overflow-y:auto;-webkit-overflow-scrolling:touch;letter-spacing:-0.02em}
+#settings{position:fixed;top:0;left:0;right:0;height:var(--app-h,100dvh);overscroll-behavior:contain;z-index:10;background:#F2F2F7;color:#000;overflow-y:auto;-webkit-overflow-scrolling:touch;letter-spacing:-0.02em}
 .set-top{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;padding:calc(6px + var(--safe-top)) 6px 8px;background:rgba(255,255,255,.94);border-bottom:1px solid #E5E5EA;backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
 .set-top h1{margin:0;font-size:17px;font-weight:600}
 .link-btn{height:44px;padding:0 10px;border:0;background:none;font-size:16px;color:var(--accent-ink)}
