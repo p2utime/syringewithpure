@@ -58,6 +58,8 @@ button{cursor:pointer}
 #msg{width:100%}
 /* 키보드가 올라오면 홈 바 여백이 필요 없습니다 */
 body.kb-open #composer{padding-bottom:8px!important}
+/* 키보드가 떠 있을 때 입력바 아래(키보드 위 버튼 줄 뒤)를 입력바와 같은 흰색으로 채웁니다 */
+body.kb-open::after{content:'';position:fixed;left:0;right:0;top:calc(var(--app-h,100dvh) - 1px);bottom:-200px;background:#FFFFFF;z-index:0;pointer-events:none}
 .emoji{display:none}
 #msg{flex:1;min-width:0;border:0;outline:0;background:transparent;resize:none;font-size:16px;line-height:20px;padding:8px 0;height:36px;max-height:120px;display:block}
 #btn-send{width:44px;height:36px;border:0;background:none;padding:0;display:flex;align-items:center;justify-content:center;flex-shrink:0}
