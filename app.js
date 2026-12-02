@@ -1,0 +1,875 @@
+/* =====================================================================
+   AI 캐릭터 메신저 · 앱 본체
+   - 서버 주소와 토큰을 여기 적어두면 설정 화면에서 입력하지 않아도 됩니다.
+   ===================================================================== */
+const PRESET = {
+  server: '',   // 예: 'https://syringe-chat.내이름.workers.dev'
+  token: ''     // Worker에 등록한 APP_TOKEN과 같은 값
+};
+
+const DEFAULT_SETTINGS = {
+  name: '캐릭터',
+  notifyName: '',
+  avatar: '',
+  profile: '',
+  tone: '',
+  examples: '',
+  me: '',
+  extra: '',
+  away: '아 잠깐 회의 들어간다. 이따 연락할게\n폰 배터리 나갈 것 같아. 충전하고 다시 연락함\n지금 운전 중. 좀 이따 봐',
+  split: true,
+  proactive: true,
+  proactiveFreq: '하루 2~3회',
+  theme: 'imessage',
+  wall: '기본',
+  halftone: true,
+  accent: '#2EA3E0'
+};
+const SWATCHES = ['#2EA3E0', '#1677BA', '#FF8FAB', '#8E7CFF', '#2E2C29'];
+const WALLS = ['기본', '도트', '스카이', '하프톤 스카이', '별 하프톤'];
+
+// ------------------------------------------------------------------ state
+const $ = (s) => document.querySelector(s);
+const state = {
+  settings: Object.assign({}, DEFAULT_SETTINGS, readLS('cc.settings', {})),
+  config: Object.assign({ server: PRESET.server, token: PRESET.token, userId: '' }, readLS('cc.config', {})),
+  messages: [],
+  typing: false,
+  pendingImage: null,
+  replyTimer: null,
+  replying: false,
+  draft: null,
+  wallImage: null
+};
+function newCode() {
+  const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const r = crypto.getRandomValues(new Uint8Array(12));
+  const c = Array.from(r, (b) => abc[b % abc.length]).join('');
+  return c.slice(0, 4) + '-' + c.slice(4, 8) + '-' + c.slice(8);
+}
+if (!state.config.userId) {
+  state.config.userId = newCode();
+  state.config.migrated = true; // 새 기기는 올릴 옛 기록이 없습니다
+  writeLS('cc.config', state.config);
+}
+
+// ------------------------------------------------------------------ storage
+function readLS(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
+function writeLS(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('저장 공간이 부족합니다.'); } }
+
+let dbp = null;
+function db() {
+  if (!dbp) dbp = new Promise((res, rej) => {
+    const r = indexedDB.open('cc', 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('messages', { keyPath: 'id' });
+      r.result.createObjectStore('blobs', { keyPath: 'k' });
+    };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+  return dbp;
+}
+async function tx(store, mode, fn) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const t = d.transaction(store, mode);
+    const out = fn(t.objectStore(store));
+    t.oncomplete = () => res(out && out.result !== undefined ? out.result : out);
+    t.onerror = () => rej(t.error);
+  });
+}
+const putMsg = (m) => tx('messages', 'readwrite', (s) => s.put(m));
+const allMsgs = () => tx('messages', 'readonly', (s) => s.getAll());
+const clearMsgs = () => tx('messages', 'readwrite', (s) => s.clear());
+const putBlob = (k, v) => tx('blobs', 'readwrite', (s) => s.put({ k, v }));
+const getBlob = async (k) => { const r = await tx('blobs', 'readonly', (s) => s.get(k)); return r ? r.v : null; };
+
+// ------------------------------------------------------------------ helpers
+function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+function sleep(ms) { return new Promise((r) => setTimeout(r, ms)); }
+function toast(t, ms = 2600) {
+  const el = $('#toast'); el.textContent = t; el.hidden = false;
+  clearTimeout(toast._t); toast._t = setTimeout(() => { el.hidden = true; }, ms);
+}
+function hhmm(ts) {
+  const d = new Date(ts); const h = d.getHours();
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 === 0 ? 12 : h % 12}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function dayKey(ts) { const d = new Date(ts); return d.getFullYear() + '-' + d.getMonth() + '-' + d.getDate(); }
+const DAYS = ['일', '월', '화', '수', '목', '금', '토'];
+function dayLabelKakao(ts) { const d = new Date(ts); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${DAYS[d.getDay()]}요일`; }
+function dayLabelIM(ts) {
+  const d = new Date(ts), now = new Date();
+  if (dayKey(ts) === dayKey(now)) return '오늘';
+  const y = new Date(now); y.setDate(now.getDate() - 1);
+  if (dayKey(ts) === dayKey(y)) return '어제';
+  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${DAYS[d.getDay()]})`;
+}
+function isStandalone() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+function isIOS() { return /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+
+// color
+function hexRgb(hex) { const n = parseInt(hex.replace('#', ''), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+function tint(rgb, k) { return 'rgb(' + rgb.map((c) => Math.round(c + (255 - c) * k)).join(',') + ')'; }
+function shade(rgb, k) { return 'rgb(' + rgb.map((c) => Math.round(c * k)).join(',') + ')'; }
+function lum(rgb) {
+  const c = rgb.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+// image
+function loadImage(file) {
+  return new Promise((res, rej) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => { URL.revokeObjectURL(url); res(img); };
+    img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('이미지를 열 수 없습니다.')); };
+    img.src = url;
+  });
+}
+async function resizeImage(file, max, quality = 0.82, square = false) {
+  const img = await loadImage(file);
+  let w = img.naturalWidth, h = img.naturalHeight, sx = 0, sy = 0, sw = w, sh = h;
+  if (square) { const m = Math.min(w, h); sx = (w - m) / 2; sy = (h - m) / 2; sw = sh = m; w = h = Math.min(m, max); }
+  else { const r = Math.min(1, max / Math.max(w, h)); w = Math.round(w * r); h = Math.round(h * r); }
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(img, sx, sy, sw, sh, 0, 0, w, h);
+  return c.toDataURL('image/jpeg', quality);
+}
+
+// ------------------------------------------------------------------ theme
+function applyTheme(s = state.settings) {
+  const body = document.body;
+  body.classList.toggle('theme-imessage', s.theme !== 'kakao');
+  body.classList.toggle('theme-kakao', s.theme === 'kakao');
+  const rgb = hexRgb(s.accent || '#2EA3E0');
+  const L = lum(rgb);
+  const st = document.documentElement.style;
+  st.setProperty('--accent', s.accent);
+  st.setProperty('--accent-rgb', rgb.join(','));
+  st.setProperty('--accent-light', tint(rgb, 0.2));
+  st.setProperty('--accent-dark', shade(rgb, 0.87));
+  st.setProperty('--on-accent', L > 0.4 ? '#1C1C1E' : '#FFFFFF');
+  st.setProperty('--accent-ink', L > 0.4 ? '#1C1C1E' : s.accent);
+  st.setProperty('--accent-text', shade(rgb, 0.72));
+  const ht = s.theme === 'kakao' && s.halftone;
+  st.setProperty('--pc-dots', ht ? 'radial-gradient(rgba(255,255,255,.13) .8px,transparent 1.2px) 0 0/5px 5px' : 'none');
+  st.setProperty('--npc-dots', ht ? `radial-gradient(rgba(${rgb.join(',')},.07) .8px,transparent 1.2px) 0 0/5px 5px` : 'none');
+  document.querySelector('meta[name=theme-color]').setAttribute('content', s.theme === 'kakao' ? '#F7F9FC' : '#F6F6F8');
+  paintWall($('#wall'), s, state.wallImage);
+}
+
+function wallCss(name, rgb) {
+  switch (name) {
+    case '도트': return 'radial-gradient(#C9D3DE 1px, transparent 1.3px) 0 0/14px 14px, #EEF2F6';
+    case '스카이': return `linear-gradient(180deg,${tint(rgb, 0.8)} 0%,${tint(rgb, 0.93)} 55%,#FFFFFF 100%)`;
+    case '하프톤 스카이':
+      return 'radial-gradient(rgba(255,255,255,.55) 2.9px, rgba(255,255,255,0) 3.5px) 0 0/14px 14px, ' +
+        'radial-gradient(rgba(255,255,255,.55) 2.9px, rgba(255,255,255,0) 3.5px) 7px 7px/14px 14px, ' +
+        `radial-gradient(ellipse 78% 62% at 50% 48%,${tint(rgb, 0.5)} 0%,${tint(rgb, 0.7)} 40%,${tint(rgb, 0.9)} 68%,#FFFFFF 88%)`;
+    case '별 하프톤': return 'linear-gradient(180deg,#F7F8FA,#EEF0F3)';
+    default: return 'linear-gradient(180deg,#F7F9FC 0%,#EEF2F7 100%)';
+  }
+}
+
+function paintWall(el, s, customImg) {
+  el.innerHTML = '';
+  el.style.background = '';
+  if (s.theme !== 'kakao') { el.style.background = '#FFFFFF'; return; }
+  const rgb = hexRgb(s.accent);
+  if (s.wall === 'custom' && customImg) {
+    el.style.background = `url("${customImg}") center/cover no-repeat`;
+    return;
+  }
+  el.style.background = wallCss(s.wall, rgb);
+  if (s.wall === '하프톤 스카이') el.innerHTML = skySvg();
+  if (s.wall === '별 하프톤') el.innerHTML = starsSvg(rgb, s.accent);
+}
+
+const SPARK = 'M12 0C13 8 16 11 24 12 16 13 13 16 12 24 11 16 8 13 0 12 8 11 11 8 12 0Z';
+const STAR5 = 'M50 4 62 38 98 38 69 59 80 94 50 73 20 94 31 59 2 38 38 38Z';
+function skySvg() {
+  const sp = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" d="${SPARK}"/>`;
+  const st = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" d="${STAR5}" stroke="#fff" stroke-width="14" stroke-linejoin="round"/>`;
+  return `<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice"><g fill="#fff" opacity=".95">${sp(262, 92, .7)}${sp(44, 200, .55)}${sp(306, 214, 1.15)}${sp(28, 460, 1.25)}${sp(312, 568, .55)}${st(60, 402, .17)}${st(270, 596, .2)}</g></svg>`;
+}
+function starPts(cx, cy, R, rr, n, rot) {
+  const pts = [];
+  for (let i = 0; i < n * 2; i++) {
+    const rad = i % 2 === 0 ? R : rr;
+    const a = (Math.PI * i) / n - Math.PI / 2 + (rot * Math.PI) / 180;
+    pts.push([cx + rad * Math.cos(a), cy + rad * Math.sin(a)]);
+  }
+  return pts;
+}
+function inside(x, y, pts) {
+  let c = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c;
+  }
+  return c;
+}
+function scanDots(shapes) {
+  let out = '';
+  const step = 6.5;
+  for (let y = step / 2; y < 844; y += step) {
+    for (let x = step / 2; x < 390; x += step) {
+      for (const sh of shapes) {
+        if (inside(x, y, sh.pts)) {
+          const t = Math.min(1, Math.hypot(x - sh.cx, y - sh.cy) / sh.R);
+          out += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${Math.max(0.8, sh.max * (1 - 0.6 * t)).toFixed(2)}" fill="${sh.f}"/>`;
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+const ptsStr = (pts) => pts.map((q) => q[0].toFixed(1) + ',' + q[1].toFixed(1)).join(' ');
+function starsSvg(rgb, accent) {
+  const a = rgb.join(',');
+  const big = scanDots([
+    { pts: starPts(296, 168, 138, 36, 4, 12), cx: 296, cy: 168, R: 138, max: 2.3, f: `rgba(${a},0.42)` },
+    { pts: starPts(58, 452, 128, 74, 8, 8), cx: 58, cy: 452, R: 128, max: 2.3, f: 'rgba(126,136,150,0.38)' },
+    { pts: starPts(262, 712, 104, 44, 5, -10), cx: 262, cy: 712, R: 104, max: 2.3, f: 'rgba(126,136,150,0.32)' }
+  ]);
+  const oct = scanDots([
+    { pts: starPts(148, 150, 42, 24, 8, 0), cx: 148, cy: 150, R: 42, max: 2.4, f: 'rgba(126,136,150,0.6)' },
+    { pts: starPts(44, 610, 34, 19, 8, 10), cx: 44, cy: 610, R: 34, max: 2.2, f: `rgba(${a},0.6)` }
+  ]);
+  const sp = (x, y, k) => `<path transform="translate(${x} ${y}) scale(${k})" d="${SPARK}"/>`;
+  return `<svg viewBox="0 0 390 844" preserveAspectRatio="xMidYMid slice">
+<defs><filter id="oct-soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="1.3"/></filter>
+<filter id="oct-haze" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="6"/></filter></defs>
+${big}
+<g filter="url(#oct-haze)" opacity=".45"><polygon points="${ptsStr(starPts(148, 150, 42, 24, 8, 0))}" fill="#A3ADBB"/><polygon points="${ptsStr(starPts(44, 610, 34, 19, 8, 10))}" fill="${accent}"/></g>
+<g filter="url(#oct-soft)">${oct}</g>
+<polygon points="${ptsStr(starPts(340, 528, 24, 7, 4, 0))}" fill="#C6CFDA"/>
+<path transform="translate(290 420) rotate(10) scale(0.36)" d="${STAR5}" fill="#B9C3CF" stroke="#fff" stroke-width="12" stroke-linejoin="round"/>
+<g fill="#8A94A8">${sp(40, 170, .8)}${sp(336, 330, .6)}${sp(150, 790, .7)}</g></svg>`;
+}
+
+// ------------------------------------------------------------------ render
+function avatarHtml(cls = '') {
+  const s = state.settings;
+  const style = s.avatar ? ` style="background-image:url('${s.avatar}')"` : '';
+  return `<div class="avatar ${cls}"${style}>${s.avatar ? '' : esc((s.name || '?').slice(0, 1))}</div>`;
+}
+
+function renderTop() {
+  const s = state.settings;
+  const chev = '<svg width="6" height="10" viewBox="0 0 6 10" fill="none" stroke="#8E8E93" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m1 1 4 4-4 4"/></svg>';
+  const back = (w, h, sw) => `<span class="icon-btn deco" aria-hidden="true"><svg width="${w}" height="${h}" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></span>`;
+  const info = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/></svg>';
+  const menu = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+  const glass = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg>';
+  let html;
+  if (s.theme === 'kakao') {
+    html = `<div class="top-in">${back(10, 18, 2.3)}
+      <button type="button" class="who" data-open-settings><span class="nm">${esc(s.name)}</span></button>
+      <button type="button" class="icon-btn" id="btn-search" aria-label="대화 검색">${glass}</button>
+      <button type="button" class="icon-btn" data-open-settings aria-label="설정">${menu}</button></div>`;
+  } else {
+    html = `<div class="top-in">${back(12, 20, 2.4)}
+      <button type="button" class="who" data-open-settings aria-label="캐릭터 설정">${avatarHtml()}<span class="nm">${esc(s.name)}${chev}</span></button>
+      <button type="button" class="icon-btn" data-open-settings aria-label="설정">${info}</button></div>`;
+  }
+  if (state.search !== null && s.theme === 'kakao') {
+    const n = state.searchHits.length;
+    html += `<div class="search-bar">
+      <label for="search-input" class="sr">대화 검색</label>
+      <input id="search-input" type="search" placeholder="대화 내용 검색" value="${esc(state.search)}" autocomplete="off" enterkeyhint="search">
+      <span class="search-count">${state.search ? (n ? (state.searchPos + 1) + '/' + n : '0건') : ''}</span>
+      <button type="button" class="icon-btn sm" id="search-up" aria-label="이전 결과"${n ? '' : ' disabled'}><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 4-4 4 4"/></svg></button>
+      <button type="button" class="icon-btn sm" id="search-down" aria-label="다음 결과"${n ? '' : ' disabled'}><svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 5 4 4 4-4"/></svg></button>
+      <button type="button" class="link-btn" id="search-close">닫기</button>
+    </div>`;
+  }
+  $('#top').innerHTML = html;
+}
+
+// ------------------------------------------------------------------ search (카카오톡 테마)
+state.search = null; state.searchHits = []; state.searchPos = 0;
+function runSearch(q) {
+  state.search = q;
+  const t = q.trim().toLowerCase();
+  state.searchHits = t ? state.messages.filter((m) => m.text && m.text.toLowerCase().includes(t)).map((m) => m.id) : [];
+  state.searchPos = state.searchHits.length - 1; // 가장 최근 결과부터
+  renderList();
+  updateSearchUi();
+  jumpToHit();
+}
+function updateSearchUi() {
+  const n = state.searchHits.length;
+  const c = document.querySelector('.search-count');
+  if (c) c.textContent = state.search && state.search.trim() ? (n ? (state.searchPos + 1) + '/' + n : '0건') : '';
+  ['#search-up', '#search-down'].forEach((sel) => { const b = document.querySelector(sel); if (b) b.disabled = !n; });
+}
+function jumpToHit() {
+  document.querySelectorAll('.bubble.hit-now').forEach((el) => el.classList.remove('hit-now'));
+  const id = state.searchHits[state.searchPos];
+  if (!id) return;
+  const el = document.querySelector(`[data-id="${id}"] .bubble`);
+  if (el) { el.classList.add('hit-now'); el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+document.addEventListener('click', (e) => {
+  if (e.target.closest('#btn-search')) {
+    state.search = state.search === null ? '' : null;
+    state.searchHits = [];
+    renderTop(); renderList();
+    const inp = $('#search-input'); if (inp) inp.focus();
+  } else if (e.target.closest('#search-close')) {
+    state.search = null; state.searchHits = []; renderTop(); renderList();
+  } else if (e.target.closest('#search-up') && state.searchHits.length) {
+    state.searchPos = (state.searchPos - 1 + state.searchHits.length) % state.searchHits.length; updateSearchUi(); jumpToHit();
+  } else if (e.target.closest('#search-down') && state.searchHits.length) {
+    state.searchPos = (state.searchPos + 1) % state.searchHits.length; updateSearchUi(); jumpToHit();
+  }
+});
+document.addEventListener('input', (e) => { if (e.target.id === 'search-input') runSearch(e.target.value); });
+document.addEventListener('keydown', (e) => {
+  if (e.target.id === 'search-input' && e.key === 'Enter' && !e.isComposing && state.searchHits.length) {
+    e.preventDefault(); state.searchPos = (state.searchPos - 1 + state.searchHits.length) % state.searchHits.length; updateSearchUi(); jumpToHit();
+  }
+});
+
+function sameGroup(a, b) { return a && b && a.role === b.role && Math.abs(b.ts - a.ts) < 2 * 60e3 && dayKey(a.ts) === dayKey(b.ts); }
+
+function renderList(forceBottom) {
+  const list = $('#list');
+  const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
+  const s = state.settings, kakao = s.theme === 'kakao';
+  const ms = state.messages;
+  let html = '';
+  let lastOutIdx = -1;
+  ms.forEach((m, i) => { if (m.role === 'user') lastOutIdx = i; });
+  ms.forEach((m, i) => {
+    const prev = ms[i - 1], next = ms[i + 1];
+    if (!prev || dayKey(prev.ts) !== dayKey(m.ts) || (!kakao && m.ts - prev.ts > 60 * 60e3)) {
+      html += kakao ? `<div class="stamp">${dayLabelKakao(m.ts)}</div>`
+        : `<div class="stamp"><b>${dayLabelIM(m.ts)}</b> ${hhmm(m.ts)}</div>`;
+    }
+    const first = !sameGroup(prev, m), last = !sameGroup(m, next);
+    const dir = m.role === 'user' ? 'out' : 'in';
+    const cls = `msg ${dir}${first ? ' first gap' : ''}${last ? ' last' : ''}${m.failed ? ' failed' : ''}`;
+    const failTag = m.failed ? '<span class="failed-tag">전송 실패</span>' : '';
+    const hit = state.searchHits.includes(m.id) ? ' hit' : '';
+    const bubble = m.image
+      ? `<div class="bubble photo"><img src="${m.image}" alt="보낸 사진"></div>`
+      : (m.img && !m.text) ? '<div class="bubble photo-missing"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>다른 기기에서 보낸 사진</div>'
+      : `<div class="bubble${hit}">${esc(m.text)}</div>`;
+    if (kakao) {
+      if (dir === 'in') {
+        html += `<div class="${cls}" data-id="${m.id}">${first ? avatarHtml() + `<span class="nm">${esc(s.name)}</span>` : ''}${bubble}${last ? `<div class="meta">${hhmm(m.ts)}</div>` : ''}</div>`;
+      } else {
+        const meta = (m.failed ? failTag : (m.read ? '' : '<span class="unread">1</span>')) + (last ? `<span>${hhmm(m.ts)}</span>` : '');
+        html += `<div class="${cls}" data-id="${m.id}"><div class="meta">${meta}</div>${bubble}</div>`;
+      }
+    } else {
+      html += `<div class="${cls}" data-id="${m.id}">${bubble}${failTag}</div>`;
+      if (i === lastOutIdx && m.read && !m.failed) html += `<div class="receipt"><b>읽음</b> ${hhmm(m.readAt || m.ts)}</div>`;
+    }
+  });
+  if (state.typing) {
+    const dots = '<div class="typing"><i></i><i></i><i></i></div>';
+    const prev = ms[ms.length - 1];
+    if (kakao) {
+      const first = !(prev && prev.role === 'assistant' && Date.now() - prev.ts < 2 * 60e3);
+      html += `<div class="msg in${first ? ' first gap' : ''}">${first ? avatarHtml() + `<span class="nm">${esc(s.name)}</span>` : ''}<div class="typing-wrap" aria-label="입력 중">${dots}</div></div>`;
+    } else {
+      html += `<div class="typing-wrap" aria-label="입력 중">${dots}</div>`;
+    }
+  }
+  if (state.error) {
+    html += `<div class="notice">답장을 받지 못했습니다.<button type="button" id="retry">다시 시도</button></div>`;
+  }
+  list.innerHTML = html;
+  if (forceBottom || nearBottom) list.scrollTop = list.scrollHeight;
+}
+
+function render(forceBottom) {
+  renderTop(); renderList(forceBottom);
+  $('#msg').placeholder = state.settings.theme === 'kakao' ? '메시지 입력' : '메시지';
+  autoGrow();
+}
+
+// ------------------------------------------------------------------ server
+async function api(path, body) {
+  const { server, token, userId } = state.config;
+  if (!server || !token) {
+    toast('설정 → 서버 연결에서 서버 주소와 접속 토큰을 입력해야 합니다.', 3600);
+    throw new Error('no server');
+  }
+  const res = await fetch(server.replace(/\/+$/, '') + path, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-app-token': token },
+    body: JSON.stringify(Object.assign({ userId }, body || {}))
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ('서버 오류 ' + res.status));
+  return data;
+}
+function syncSettings() {
+  const { avatar, ...rest } = state.settings;
+  return api('/api/settings', { settings: rest }).then((r) => {
+    if (r && r.settingsTs) { state.config.settingsTs = r.settingsTs; writeLS('cc.config', state.config); }
+  }).catch(() => {});
+}
+
+// ------------------------------------------------------------------ 기기 간 동기화
+const syncQueue = new Set();
+let syncTimer = null;
+function queueSync(m) {
+  syncQueue.add(m.id);
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(flushSync, 2500);
+}
+function rowOf(m) { return { id: m.id, role: m.role, text: m.text || '', ts: m.ts, img: !!(m.image || m.img), failed: !!m.failed }; }
+async function flushSync() {
+  if (!syncQueue.size || !state.config.server || !state.config.token) return;
+  const ids = [...syncQueue]; syncQueue.clear();
+  const rows = ids.map((id) => state.messages.find((m) => m.id === id)).filter(Boolean).map(rowOf);
+  try { await api('/api/log', { messages: rows }); }
+  catch (e) { ids.forEach((id) => syncQueue.add(id)); }
+}
+async function uploadAssets(fields) {
+  try {
+    const r = await api('/api/assets', fields);
+    if (r.assetsTs) { state.config.assetsTs = r.assetsTs; writeLS('cc.config', state.config); }
+  } catch (e) { /* 다음 저장 때 다시 */ }
+}
+let syncing = false;
+async function syncNow() {
+  const c = state.config;
+  if (!c.server || !c.token || syncing) return;
+  syncing = true;
+  try {
+    // 업데이트 전부터 쓰던 기기: 기존 대화 글자를 한 번 올려 둡니다
+    if (!c.migrated) {
+      const rows = state.messages.map(rowOf);
+      for (let i = 0; i < rows.length; i += 400) await api('/api/log', { messages: rows.slice(i, i + 400) });
+      if (state.settings.avatar || state.wallImage) await uploadAssets({ avatar: state.settings.avatar || '', wallImage: state.wallImage || '' });
+      c.migrated = true; writeLS('cc.config', c);
+      await syncSettings();
+    }
+    const res = await api('/api/sync', { since: c.syncSince || 0, settingsTs: c.settingsTs || 0 });
+    let changed = false;
+    if ((res.clearedAt || 0) > (c.clearedAt || 0)) {
+      // 다른 기기에서 대화 기록을 지운 경우
+      await clearMsgs(); state.messages = []; syncQueue.clear();
+      c.clearedAt = res.clearedAt; changed = true;
+    }
+    if (res.settings) {
+      state.settings = Object.assign({}, DEFAULT_SETTINGS, res.settings, { avatar: state.settings.avatar });
+      writeLS('cc.settings', state.settings);
+      c.settingsTs = res.settingsTs;
+      changed = true;
+    }
+    if ((res.assetsTs || 0) > (c.assetsTs || 0)) {
+      const a = await api('/api/assets', { get: true });
+      state.settings.avatar = a.avatar || '';
+      writeLS('cc.settings', state.settings);
+      state.wallImage = a.wallImage || null;
+      await putBlob('wallImage', state.wallImage);
+      c.assetsTs = a.assetsTs;
+      changed = true;
+    }
+    for (const sm of res.messages || []) {
+      const local = state.messages.find((m) => m.id === sm.id);
+      if (local) {
+        if (!!local.failed !== !!sm.failed) { local.failed = sm.failed; await putMsg(local); changed = true; }
+        continue;
+      }
+      const m = { id: sm.id, role: sm.role, text: sm.text, ts: sm.ts, img: sm.img, failed: sm.failed, read: true };
+      state.messages.push(m); await putMsg(m); changed = true;
+    }
+    if (changed) state.messages.sort((a, b) => a.ts - b.ts);
+    c.syncSince = res.now - 5000;
+    writeLS('cc.config', c);
+    if (changed) { applyTheme(); render(); }
+  } catch (e) { /* 오프라인 등: 다음에 다시 */ }
+  finally { syncing = false; }
+}
+async function saveConfigForSW() {
+  try {
+    const c = await caches.open('cc-config');
+    await c.put('/__config', new Response(JSON.stringify(state.config), { headers: { 'content-type': 'application/json' } }));
+  } catch (e) { /* 무시 */ }
+}
+
+// ------------------------------------------------------------------ messaging
+async function addMessage(m) {
+  m.id = m.id || uid();
+  m.ts = m.ts || Date.now();
+  state.messages.push(m);
+  await putMsg(m);
+  queueSync(m);
+  return m;
+}
+
+async function send() {
+  const ta = $('#msg');
+  const text = ta.value.trim();
+  const img = state.pendingImage;
+  if (!text && !img) return;
+  ta.value = ''; autoGrow();
+  state.pendingImage = null; $('#preview').hidden = true;
+  state.error = false;
+  if (img) await addMessage({ role: 'user', image: img, text: '', read: false });
+  if (text) await addMessage({ role: 'user', text, read: false });
+  updateSendBtn();
+  renderList(true);
+  clearTimeout(state.replyTimer);
+  state.replyTimer = setTimeout(reply, 1400);
+}
+
+function buildHistory() {
+  const usable = state.messages.filter((m) => !m.failed);
+  let lastAssistant = -1;
+  usable.forEach((m, i) => { if (m.role === 'assistant') lastAssistant = i; });
+  const recent = usable.slice(-30);
+  const offset = usable.length - recent.length;
+  // 마지막 캐릭터 메시지 이후의 사진만 실제 이미지로 보냅니다
+  return recent.map((m, i) => ({
+    role: m.role, text: m.text || '', ts: m.ts,
+    image: m.image && offset + i > lastAssistant ? m.image : undefined,
+    hadImage: !!(m.image || m.img)
+  }));
+}
+function inQuota() { return (state.config.quotaUntil || 0) > Date.now(); }
+function showDialog(text) {
+  $('#dialog-text').textContent = text;
+  $('#dialog').hidden = false;
+  $('#dialog-ok').focus();
+}
+$('#dialog-ok').addEventListener('click', () => { $('#dialog').hidden = true; });
+
+async function reply(attempt = 0) {
+  if (state.replying && attempt === 0) { state.replyTimer = setTimeout(reply, 1200); return; }
+  state.replying = true;
+  const { avatar, ...settings } = state.settings;
+  try {
+    // 한도 초과 중: 읽지 않은 채로 기록만 서버에 남깁니다. 한도가 풀리면 캐릭터가 먼저 연락합니다.
+    if (inQuota()) {
+      await api('/api/chat', { settings, history: buildHistory() }).catch(() => {});
+      return;
+    }
+    if (attempt === 0) {
+      await sleep(400);
+      const now = Date.now();
+      for (const m of state.messages) if (m.role === 'user' && !m.read && !m.failed) { m.read = true; m.readAt = now; await putMsg(m); }
+    }
+    state.typing = true; renderList(true);
+    const t0 = Date.now();
+    const data = await api('/api/chat', { settings, history: buildHistory() });
+
+    if (data.blocked) {
+      // 차단: 이번에 보낸 메시지를 전송 실패로 표시하고, 이후 기록에서 뺍니다
+      let lastAssistant = -1;
+      state.messages.forEach((m, i) => { if (m.role === 'assistant') lastAssistant = i; });
+      for (let i = lastAssistant + 1; i < state.messages.length; i++) {
+        const m = state.messages[i];
+        if (m.role === 'user') { m.failed = true; m.read = false; await putMsg(m); queueSync(m); }
+      }
+      state.typing = false; renderList();
+      showDialog('이 메시지는 전달되지 않았습니다.');
+      return;
+    }
+
+    if (data.quota) {
+      if (data.short && attempt < 3) {
+        // 분당 한도: 잠깐 기다렸다가 다시 시도합니다 (입력 중 표시 유지)
+        await sleep(Math.max(1000, data.until - Date.now()));
+        state.replying = false;
+        return reply(attempt + 1);
+      }
+      state.config.quotaUntil = data.until || (Date.now() + 3600e3);
+      writeLS('cc.config', state.config);
+      if (data.first !== false) {
+        const lines = (state.settings.away || '').split('\n').map((l) => l.trim()).filter(Boolean);
+        if (lines.length) {
+          await sleep(1200);
+          state.typing = false;
+          await addMessage({ role: 'assistant', text: lines[Math.floor(Math.random() * lines.length)], away: true });
+        }
+      }
+      return;
+    }
+
+    const wait = 900 - (Date.now() - t0);
+    if (wait > 0) await sleep(wait);
+    const bubbles = data.bubbles || [];
+    for (let i = 0; i < bubbles.length; i++) {
+      if (i > 0) { state.typing = true; renderList(); await sleep(Math.min(2200, 650 + bubbles[i].length * 45)); }
+      state.typing = false;
+      // 답장을 기다리는 동안 보낸 메시지가 있으면, 답장을 그 앞에 끼워 넣습니다 (그 메시지는 다음 답장에서 받음)
+      const sentDuring = state.messages.some((m) => m.role === 'user' && m.ts > t0);
+      await addMessage({ role: 'assistant', text: bubbles[i], ts: sentDuring ? t0 + i + 1 : Date.now() });
+      if (sentDuring) state.messages.sort((x, y) => x.ts - y.ts);
+      renderList();
+    }
+  } catch (e) {
+    state.error = e.message !== 'no server';
+    if (state.error) toast(e.message, 4000);
+  } finally {
+    if (state.replying) {
+      state.typing = false;
+      state.replying = false;
+      renderList();
+    }
+  }
+}
+
+async function pullInbox() {
+  if (!state.config.server || !state.config.token) return;
+  try {
+    const { items } = await api('/api/inbox', {});
+    const real = (items || []).filter((x) => !x.test);
+    if (real.some((x) => x.resume)) {
+      state.config.quotaUntil = 0; writeLS('cc.config', state.config);
+      const now = Date.now();
+      for (const m of state.messages) if (m.role === 'user' && !m.read && !m.failed) { m.read = true; m.readAt = now; await putMsg(m); }
+    }
+    for (const it of real) await addMessage({ id: 'p' + it.id, role: 'assistant', text: it.text, ts: it.ts });
+    if (real.length) renderList(true);
+    if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  } catch (e) { /* 조용히 무시 */ }
+}
+
+// ------------------------------------------------------------------ composer
+function autoGrow() {
+  const ta = $('#msg'); const base = state.settings.theme === 'kakao' ? 38 : 36;
+  ta.style.height = base + 'px'; ta.style.height = Math.min(120, Math.max(base, ta.scrollHeight)) + 'px';
+}
+function updateSendBtn() {
+  const has = !!$('#msg').value.trim() || !!state.pendingImage;
+  $('#btn-send').disabled = !has;
+  $('#composer').classList.toggle('has-content', has);
+}
+
+$('#msg').addEventListener('input', () => { autoGrow(); updateSendBtn(); });
+$('#msg').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
+});
+$('#btn-send').addEventListener('click', send);
+$('#btn-photo').addEventListener('click', () => $('#file').click());
+$('#file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    state.pendingImage = await resizeImage(f, 1280, 0.82);
+    $('#preview-img').src = state.pendingImage; $('#preview').hidden = false; updateSendBtn();
+  } catch (err) { toast(err.message); }
+});
+$('#preview-remove').addEventListener('click', () => { state.pendingImage = null; $('#preview').hidden = true; updateSendBtn(); });
+document.addEventListener('click', (e) => {
+  if (e.target.closest('[data-open-settings]')) openSettings();
+  if (e.target.id === 'retry') { state.error = false; reply(); }
+});
+
+// ------------------------------------------------------------------ settings
+const FIELDS = ['name', 'notifyName', 'profile', 'tone', 'examples', 'me', 'extra', 'away', 'proactiveFreq'];
+const SWITCHES = ['split', 'proactive', 'halftone'];
+
+function openSettings() {
+  const d = state.draft = Object.assign({}, state.settings);
+  d._wallImage = state.wallImage;
+  FIELDS.forEach((k) => { $('#f-' + k).value = d[k] ?? ''; });
+  $('#f-server').value = state.config.server || '';
+  $('#f-token').value = state.config.token || '';
+  $('#my-code').textContent = state.config.userId;
+  $('#f-link').value = '';
+  paintDraft();
+  $('#settings').hidden = false;
+  $('#settings').scrollTop = 0;
+  updateNotifyStatus();
+}
+function paintDraft() {
+  const d = state.draft;
+  SWITCHES.forEach((k) => $('#f-' + k).setAttribute('aria-checked', String(!!d[k])));
+  document.querySelectorAll('#f-theme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === d.theme)));
+  document.body.classList.toggle('set-kakao', d.theme === 'kakao');
+  const av = $('#set-avatar');
+  av.style.backgroundImage = d.avatar ? `url('${d.avatar}')` : '';
+  av.textContent = d.avatar ? '' : (d.name || '?').slice(0, 1);
+  // 배경화면
+  const rgb = hexRgb(d.accent);
+  const walls = WALLS.map((w) => `<button type="button" data-wall="${w}" aria-pressed="${d.wall === w}"><span class="thumb" data-thumb="${w}"></span>${w === '하프톤 스카이' ? '하프톤' : w === '별 하프톤' ? '별' : w}</button>`).join('')
+    + `<button type="button" data-wall="custom" aria-pressed="${d.wall === 'custom'}"><span class="thumb ${d._wallImage ? '' : 'add'}" data-thumb="custom">${d._wallImage ? '' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>'}</span>내 사진</button>`;
+  $('#f-wall').innerHTML = walls;
+  document.querySelectorAll('#f-wall .thumb').forEach((t) => {
+    const w = t.dataset.thumb;
+    if (w === 'custom') { if (d._wallImage) t.style.background = `url("${d._wallImage}") center/cover`; return; }
+    t.style.background = wallCss(w, rgb);
+    if (w === '하프톤 스카이') t.innerHTML = skySvg();
+    if (w === '별 하프톤') t.innerHTML = starsSvg(rgb, d.accent);
+  });
+  // 색
+  const custom = !SWATCHES.includes(d.accent);
+  $('#f-accent').innerHTML = SWATCHES.map((c) => `<button type="button" data-color="${c}" aria-label="${c}" aria-pressed="${d.accent === c}" style="color:${c}"><span style="background:${c}"></span></button>`).join('')
+    + `<button type="button" aria-label="직접 고르기" aria-pressed="${custom}" style="color:${custom ? d.accent : '#AEAEB2'}"><input type="color" id="f-color" value="${d.accent}" aria-label="포인트 컬러 직접 고르기"></button>`;
+  document.documentElement.style.setProperty('--accent', d.accent);
+  const L = lum(rgb);
+  document.documentElement.style.setProperty('--accent-ink', L > 0.4 ? '#1C1C1E' : d.accent);
+}
+
+document.querySelectorAll('.switch').forEach((sw) => sw.addEventListener('click', () => {
+  const k = sw.id.replace('f-', ''); state.draft[k] = !state.draft[k]; paintDraft();
+}));
+$('#f-theme').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { state.draft.theme = b.dataset.v; paintDraft(); } });
+$('#f-wall').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.wall === 'custom' && !state.draft._wallImage) { $('#wall-file').click(); return; }
+  if (b.dataset.wall === 'custom' && state.draft.wall === 'custom') { $('#wall-file').click(); return; }
+  state.draft.wall = b.dataset.wall; paintDraft();
+});
+$('#wall-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { state.draft._wallImage = await resizeImage(f, 1600, 0.85); state.draft.wall = 'custom'; paintDraft(); } catch (err) { toast(err.message); }
+});
+$('#f-accent').addEventListener('click', (e) => { const b = e.target.closest('button[data-color]'); if (b) { state.draft.accent = b.dataset.color; paintDraft(); } });
+$('#f-accent').addEventListener('change', (e) => { if (e.target.id === 'f-color') { state.draft.accent = e.target.value; paintDraft(); } });
+$('#set-avatar-btn').addEventListener('click', () => $('#set-avatar-file').click());
+$('#set-avatar-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try { state.draft.avatar = await resizeImage(f, 256, 0.85, true); paintDraft(); } catch (err) { toast(err.message); }
+});
+$('#set-cancel').addEventListener('click', () => { $('#settings').hidden = true; applyTheme(); });
+$('#set-save').addEventListener('click', async () => {
+  const d = state.draft;
+  FIELDS.forEach((k) => { d[k] = $('#f-' + k).value.trim(); });
+  if (!d.name) d.name = '캐릭터';
+  const wallImg = d._wallImage; delete d._wallImage;
+  const assetFields = {};
+  if ((d.avatar || '') !== (state.settings.avatar || '')) assetFields.avatar = d.avatar || '';
+  if ((wallImg || null) !== (state.wallImage || null)) assetFields.wallImage = wallImg || '';
+  state.settings = d;
+  state.search = null; state.searchHits = [];
+  writeLS('cc.settings', d);
+  if (wallImg !== state.wallImage) { state.wallImage = wallImg; await putBlob('wallImage', wallImg); }
+  state.config.server = $('#f-server').value.trim();
+  state.config.token = $('#f-token').value.trim();
+  writeLS('cc.config', state.config);
+  saveConfigForSW();
+  $('#settings').hidden = true;
+  applyTheme(); render(true);
+  syncSettings();
+  if (Object.keys(assetFields).length) uploadAssets(assetFields);
+  toast('저장되었습니다.');
+});
+$('#btn-clear').addEventListener('click', async () => {
+  if (!confirm('대화 기록을 모두 지웁니다. 서버와 연결된 기기의 기록도 함께 지워지며, 되돌릴 수 없습니다.')) return;
+  await clearMsgs(); state.messages = []; syncQueue.clear(); renderList(true);
+  if (state.config.server && state.config.token) {
+    const r = await api('/api/clear-log', {}).catch(() => null);
+    if (r && r.clearedAt) { state.config.clearedAt = r.clearedAt; writeLS('cc.config', state.config); }
+  }
+  toast('대화 기록을 지웠습니다.');
+});
+
+// ------------------------------------------------------------------ 기기 연결
+$('#btn-copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(state.config.userId); toast('연결 코드를 복사했습니다.'); }
+  catch (e) { toast('복사하지 못했습니다. 코드를 길게 눌러 직접 복사해야 합니다.'); }
+});
+$('#btn-link').addEventListener('click', async () => {
+  let code = $('#f-link').value.trim().replace(/\s+/g, '');
+  if (code.includes('-')) code = code.toUpperCase();
+  if (!code) { toast('다른 기기의 연결 코드를 입력해야 합니다.'); return; }
+  if (code === state.config.userId) { toast('이미 이 기기의 코드입니다.'); return; }
+  const server = $('#f-server').value.trim() || state.config.server;
+  const token = $('#f-token').value.trim() || state.config.token;
+  if (!server || !token) { toast('서버 주소와 접속 토큰을 먼저 입력해야 합니다.'); return; }
+  state.config.server = server; state.config.token = token;
+  let res;
+  try { res = await api('/api/sync', { userId: code, since: 0, settingsTs: 0 }); }
+  catch (e) { toast('불러오지 못했습니다: ' + e.message); return; }
+  if (!res.settings && !(res.messages || []).length) { toast('이 코드로 저장된 내용이 없습니다. 코드를 확인해야 합니다.', 3600); return; }
+  if (!confirm('이 기기의 캐릭터 설정과 대화 기록을 연결한 기기의 것으로 바꿉니다.')) return;
+  await flushSync();
+  Object.assign(state.config, { userId: code, syncSince: 0, settingsTs: 0, assetsTs: 0, migrated: true, clearedAt: res.clearedAt || 0 });
+  writeLS('cc.config', state.config); saveConfigForSW();
+  await clearMsgs(); state.messages = [];
+  await syncNow();
+  if (window.Notification && Notification.permission === 'granted') subscribePush(false).catch(() => {});
+  openSettings();
+  applyTheme(); render(true);
+  toast('연결되었습니다. 이제 두 기기가 같은 캐릭터를 씁니다.', 3200);
+});
+
+// ------------------------------------------------------------------ notifications
+function b64ToU8(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+function updateNotifyStatus(extra) {
+  let t = '';
+  if (!('Notification' in window) || !('serviceWorker' in navigator)) t = '이 브라우저는 알림을 지원하지 않습니다.';
+  else if (isIOS() && !isStandalone()) t = '아이폰은 홈 화면에 추가한 앱에서만 알림을 켤 수 있습니다.';
+  else if (Notification.permission === 'granted') t = '알림이 켜져 있습니다.';
+  else if (Notification.permission === 'denied') t = '알림이 차단되어 있습니다. 아이폰 설정 → 알림에서 허용해야 합니다.';
+  else t = '알림이 꺼져 있습니다.';
+  $('#notify-status').textContent = extra || t;
+  $('#btn-notify').textContent = (window.Notification && Notification.permission === 'granted') ? '다시 연결' : '알림 켜기';
+}
+async function subscribePush(ask) {
+  const { server, token } = Object.assign({}, state.config, { server: $('#f-server').value.trim() || state.config.server, token: $('#f-token').value.trim() || state.config.token });
+  if (!server || !token) { toast('서버 주소와 접속 토큰을 먼저 입력하고 저장해야 합니다.'); return; }
+  state.config.server = server; state.config.token = token; writeLS('cc.config', state.config); saveConfigForSW();
+  if (ask) {
+    const p = await Notification.requestPermission();
+    if (p !== 'granted') { updateNotifyStatus(); return; }
+  } else if (Notification.permission !== 'granted') return;
+  const reg = await navigator.serviceWorker.ready;
+  const r = await fetch(server.replace(/\/+$/, '') + '/api/vapid');
+  const { publicKey } = await r.json();
+  let sub = await reg.pushManager.getSubscription();
+  if (sub) {
+    const cur = sub.options && sub.options.applicationServerKey;
+    const same = cur && btoa(String.fromCharCode(...new Uint8Array(cur))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') === publicKey;
+    if (!same) { await sub.unsubscribe(); sub = null; }
+  }
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(publicKey) });
+  await api('/api/subscribe', { subscription: sub.toJSON() });
+  syncSettings();
+  if (ask) updateNotifyStatus('알림이 켜졌습니다. 테스트 알림으로 확인할 수 있습니다.');
+}
+$('#btn-notify').addEventListener('click', () => {
+  if (isIOS() && !isStandalone()) { updateNotifyStatus(); return; }
+  subscribePush(true).catch((e) => updateNotifyStatus('알림 연결 실패: ' + e.message));
+});
+$('#btn-test').addEventListener('click', () => {
+  api('/api/test-push', {}).then((r) => toast(r.ok ? '테스트 알림을 보냈습니다. 앱을 닫고 기다려 보세요.' : '알림 전송 실패 (' + r.status + ')'))
+    .catch((e) => toast(e.message));
+});
+$('#btn-proactive-now').addEventListener('click', async () => {
+  toast('선톡을 만드는 중입니다…');
+  try { await syncSettings(); const r = await api('/api/proactive-now', {}); toast(r.sent ? '선톡이 도착했습니다.' : '선톡을 보내지 못했습니다.'); await sleep(1500); }
+  catch (e) { toast(e.message); }
+});
+
+// ------------------------------------------------------------------ boot
+(async function boot() {
+  try { state.wallImage = await getBlob('wallImage'); } catch (e) { /* 없음 */ }
+  applyTheme();
+  try { state.messages = (await allMsgs()).sort((a, b) => a.ts - b.ts).slice(-400); } catch (e) { state.messages = []; }
+  render(true);
+  updateSendBtn();
+  if (isIOS() && !isStandalone() && !readLS('cc.hint', false)) $('#install-hint').hidden = false;
+  $('#install-close').addEventListener('click', () => { $('#install-hint').hidden = true; writeLS('cc.hint', true); });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'inbox') pullInbox(); });
+  }
+  saveConfigForSW();
+  if (window.Notification && Notification.permission === 'granted') subscribePush(false).catch(() => {});
+  syncNow().then(pullInbox);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') syncNow().then(pullInbox);
+    else flushSync();
+  });
+})();
