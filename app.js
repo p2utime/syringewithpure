@@ -873,6 +873,7 @@ $('#btn-proactive-now').addEventListener('click', async () => {
     const nearBottom = l.scrollHeight - l.scrollTop - l.clientHeight < 80;
     document.documentElement.style.setProperty('--app-h', vv.height + 'px');
     $('#app').style.transform = vv.offsetTop ? `translateY(${vv.offsetTop}px)` : '';
+    if (vv.offsetLeft) window.scrollTo(0, 0);
     if (vv.height > fullH) fullH = vv.height;
     document.body.classList.toggle('kb-open', fullH - vv.height > 120);
     window.scrollTo(0, 0);
