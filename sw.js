@@ -2,11 +2,14 @@
 //  서비스워커 · 오프라인 캐시 + 푸시 알림
 //  푸시는 내용 없이 오고, 여기서 서버의 /api/peek을 읽어 알림을 띄웁니다.
 // =====================================================================
-const CACHE = 'cc-app-v6';
+const CACHE = 'cc-app-v7';
 const ASSETS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // 파일 하나가 없어도 서비스워커는 켜지도록 하나씩 저장합니다
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => Promise.all(ASSETS.map((u) => c.add(u).catch(() => {}))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith('cc-app-') && k !== CACHE).map((k) => caches.delete(k))))

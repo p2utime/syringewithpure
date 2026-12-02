@@ -824,9 +824,17 @@ async function subscribePush(ask) {
     const p = await Notification.requestPermission();
     if (p !== 'granted') { updateNotifyStatus(); return; }
   } else if (Notification.permission !== 'granted') return;
-  const reg = await navigator.serviceWorker.ready;
-  const r = await fetch(server.replace(/\/+$/, '') + '/api/vapid');
-  const { publicKey } = await r.json();
+  updateNotifyStatus('알림 연결 중입니다…');
+  const reg = await Promise.race([
+    navigator.serviceWorker.ready,
+    sleep(8000).then(() => { throw new Error('서비스워커를 시작하지 못했습니다. sw.js와 icons 폴더가 제대로 올라갔는지 확인해야 합니다.'); })
+  ]);
+  let publicKey;
+  try {
+    const r = await fetch(server.replace(/\/+$/, '') + '/api/vapid');
+    publicKey = (await r.json()).publicKey;
+  } catch (e) { throw new Error('서버에 연결하지 못했습니다. 서버 주소를 확인해야 합니다.'); }
+  if (!publicKey) throw new Error('서버에서 알림 키를 받지 못했습니다. Worker의 KV 연결(이름 KV)을 확인해야 합니다.');
   let sub = await reg.pushManager.getSubscription();
   if (sub) {
     const cur = sub.options && sub.options.applicationServerKey;
@@ -840,7 +848,7 @@ async function subscribePush(ask) {
 }
 $('#btn-notify').addEventListener('click', () => {
   if (isIOS() && !isStandalone()) { updateNotifyStatus(); return; }
-  subscribePush(true).catch((e) => updateNotifyStatus('알림 연결 실패: ' + e.message));
+  subscribePush(true).catch((e) => { updateNotifyStatus('알림 연결 실패: ' + e.message); toast('알림 연결 실패: ' + e.message, 4500); });
 });
 $('#btn-test').addEventListener('click', () => {
   api('/api/test-push', {}).then((r) => toast(r.ok ? '테스트 알림을 보냈습니다. 앱을 닫고 기다려 보세요.' : '알림 전송 실패 (' + r.status + ')'))
