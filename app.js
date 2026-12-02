@@ -864,9 +864,28 @@ $('#btn-test').addEventListener('click', () => {
     .catch((e) => toast(e.message));
 });
 $('#btn-proactive-now').addEventListener('click', async () => {
-  toast('선톡을 만드는 중입니다…');
-  try { await syncSettings(); const r = await api('/api/proactive-now', {}); toast(r.sent ? '선톡이 도착했습니다.' : '선톡을 보내지 못했습니다.'); await sleep(1500); }
-  catch (e) { toast(e.message); }
+  const btn = $('#btn-proactive-now');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  toast('선톡을 만드는 중입니다…', 60000);
+  const why = {
+    'no settings': '캐릭터 설정을 먼저 저장해야 합니다.',
+    quota: '지금은 AI 사용 한도를 다 써서 선톡을 만들 수 없습니다.',
+    busy: '지금 AI 서버가 붐빕니다. 잠시 뒤 다시 시도해야 합니다.',
+    blocked: 'AI가 이 대화 흐름에서는 선톡을 만들지 않았습니다.'
+  };
+  try {
+    await syncSettings();
+    const r = await api('/api/proactive-now', {});
+    if (r.sent) {
+      await pullInbox();
+      $('#settings').hidden = true; applyTheme(); render(true);
+      toast('선톡이 도착했습니다.');
+    } else {
+      toast(why[r.skipped] || '선톡을 보내지 못했습니다.', 4000);
+    }
+  } catch (e) { toast(e.message, 4000); }
+  finally { btn.disabled = false; }
 });
 
 // ------------------------------------------------------------------ boot
