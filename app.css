@@ -339,7 +339,8 @@ body:not(.set-kakao) .kakao-only{display:none}
 .s-sect{margin:22px 22px 10px;font-size:12.5px;font-weight:700;color:#7A8591}
 .s-panel > .s-sect:first-child{margin-top:4px}
 .s-note{display:flex;gap:10px;align-items:flex-start;margin:0 16px 14px;padding:14px 16px;border-radius:16px;background:rgba(16,32,48,.04);color:#7A8591}
-.s-note svg{flex-shrink:0;margin-top:1px}
+.s-note{font-size:12.5px}
+.s-note svg{flex-shrink:0;margin:0;width:16px;height:1.55em}   /* 글자 첫 줄 높이(1.55em) 안에서 가운데 */
 .s-note p{margin:0;font-size:12.5px;color:#5B6673;line-height:1.55}
 .s-room-acts{display:flex;gap:8px;margin:0 16px}
 .s-room-acts .s-danger,.s-soft{flex:1;width:auto;margin:0;display:flex;align-items:center;justify-content:center;gap:6px;padding:15px 6px;border-radius:18px;font-size:13.5px;font-weight:700}
