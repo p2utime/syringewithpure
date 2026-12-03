@@ -30,7 +30,7 @@ const DEFAULT_SETTINGS = {
   memory: '', memSince: 0, memAt: 0                                  // 장기 기억 (오래된 대화 요약)
 };
 const SWATCHES = ['#2EA3E0', '#1677BA', '#FF8FAB', '#8E7CFF', '#2E2C29'];
-const APP_KEYS = ['theme', 'wall', 'halftone'];          // 모든 방 공통 설정
+const APP_KEYS = ['theme', 'halftone'];          // 모든 방 공통 설정 (배경은 방마다 따로)
 const BIG_KEYS = ['avatar', 'decoNpc', 'decoPc'];        // 이미지: 설정 동기화 대신 assets로 주고받음
 const DECO_W = { '작게': 26, '보통': 34, '크게': 44 };
 const MAX_CHARS = 3;
@@ -48,7 +48,7 @@ const state = {
   replyTimer: null,
   replying: false,
   draft: null,
-  wallImage: null
+  wallImages: {}   // 방마다 배경 사진 { cid: dataURL }
 };
 function newCode() {
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -82,7 +82,9 @@ function unreadOthers() { return state.chars.reduce((n, c) => n + (c.id === stat
     app = pick(old, APP_KEYS);
   }
   state.chars = chars;
-  state.app = Object.assign(pick(DEFAULT_SETTINGS, APP_KEYS), app || {});
+  // 예전엔 배경이 모든 방 공통이었음 → 각 방으로 옮김
+  chars.forEach((c) => { if (!c.wall) c.wall = (app && app.wall) || DEFAULT_SETTINGS.wall; });
+  state.app = Object.assign(pick(DEFAULT_SETTINGS, APP_KEYS), pick(app || {}, APP_KEYS));
   state.cur = readLS('cc.cur', chars[0].id);
   if (!charById(state.cur)) state.cur = chars[0].id;
   state.rooms = {};
@@ -199,7 +201,7 @@ function applyTheme(s = state.settings) {
   st.setProperty('--pc-dots', ht ? 'radial-gradient(rgba(255,255,255,.13) .8px,transparent 1.2px) 0 0/5px 5px' : 'none');
   st.setProperty('--npc-dots', ht ? `radial-gradient(rgba(${rgb.join(',')},.07) .8px,transparent 1.2px) 0 0/5px 5px` : 'none');
   document.querySelector('meta[name=theme-color]').setAttribute('content', '#FFFFFF');
-  paintWall($('#wall'), s, state.wallImage);
+  paintWall($('#wall'), s, state.wallImages[s.id || state.cur]);
 }
 
 function wallCss(name, rgb) {
@@ -552,7 +554,7 @@ async function syncNow() {
       for (let i = 0; i < rows.length; i += 400) await api('/api/log', { messages: rows.slice(i, i + 400) });
       const avatars = {}, decos = {};
       state.chars.forEach((ch) => { if (ch.avatar) avatars[ch.id] = ch.avatar; if (ch.decoNpc || ch.decoPc) decos[ch.id] = { npc: ch.decoNpc || '', pc: ch.decoPc || '' }; });
-      if (Object.keys(avatars).length || Object.keys(decos).length || state.wallImage) await uploadAssets({ avatars, decos, wallImage: state.wallImage || '' });
+      if (Object.keys(avatars).length || Object.keys(decos).length || Object.keys(state.wallImages).length) await uploadAssets({ avatars, decos, walls: Object.assign({}, state.wallImages) });
       c.migrated = true; writeLS('cc.config', c);
       await syncSettings();
     }
@@ -582,8 +584,11 @@ async function syncNow() {
       const dc = a.decos || {};
       state.chars.forEach((ch) => { ch.avatar = av[ch.id] || ''; ch.decoNpc = (dc[ch.id] || {}).npc || ''; ch.decoPc = (dc[ch.id] || {}).pc || ''; });
       saveChars(); refreshView();
-      state.wallImage = a.wallImage || null;
-      await putBlob('wallImage', state.wallImage);
+      const wl = a.walls || {};
+      for (const ch of state.chars) {
+        const img = wl[ch.id] || (!a.walls && a.wallImage) || null;   // 예전 서버: 배경 사진 하나를 모든 방에
+        state.wallImages[ch.id] = img; await putBlob('wall:' + ch.id, img);
+      }
       c.assetsTs = a.assetsTs;
       changed = true;
     }
@@ -617,8 +622,9 @@ async function syncNow() {
 // 다른 기기에서 바꾼 설정 반영 (프로필 사진은 기기에 있는 것 유지)
 function applyRemoteSettings(rs) {
   if (Array.isArray(rs.chars) && rs.chars.length) {
-    state.chars = rs.chars.slice(0, MAX_CHARS).map((ch) => Object.assign({}, ch, pick(charById(ch.id) || {}, BIG_KEYS)));
-    state.app = Object.assign(pick(DEFAULT_SETTINGS, APP_KEYS), rs.app || {});
+    const oldWall = (rs.app && rs.app.wall) || DEFAULT_SETTINGS.wall;
+    state.chars = rs.chars.slice(0, MAX_CHARS).map((ch) => Object.assign({ wall: oldWall }, ch, pick(charById(ch.id) || {}, BIG_KEYS)));
+    state.app = Object.assign(pick(DEFAULT_SETTINGS, APP_KEYS), pick(rs.app || {}, APP_KEYS));
   } else {
     // 예전 형식: 캐릭터 한 명
     const c1 = charById('c1') || {};
@@ -984,7 +990,7 @@ const SWITCHES = ['split', 'proactive', 'halftone'];
 
 function openSettings() {
   const d = state.draft = Object.assign({}, state.settings);
-  d._wallImage = state.wallImage;
+  d._wallImage = state.wallImages[state.cur] || null;
   FIELDS.forEach((k) => { $('#f-' + k).value = d[k] ?? ''; });
   $('#f-server').value = state.config.server || '';
   $('#f-token').value = state.config.token || '';
@@ -1142,7 +1148,7 @@ $('#set-save').addEventListener('click', async () => {
   if ((d.decoNpc || '') !== (state.settings.decoNpc || '') || (d.decoPc || '') !== (state.settings.decoPc || '')) {
     assetFields.decos = { [state.cur]: { npc: d.decoNpc || '', pc: d.decoPc || '' } };
   }
-  if ((wallImg || null) !== (state.wallImage || null)) assetFields.wallImage = wallImg || '';
+  if ((wallImg || null) !== (state.wallImages[state.cur] || null)) assetFields.walls = { [state.cur]: wallImg || '' };
   // 설정창을 연 사이 기억이 자동 정리됐고 직접 고치지 않았으면 새 기억 유지
   const curChar = charById(state.cur) || {};
   if (d.memory === state.draftMemOrig && (curChar.memory || '') !== state.draftMemOrig) Object.assign(d, pick(curChar, ['memory', 'memSince', 'memAt']));
@@ -1152,7 +1158,7 @@ $('#set-save').addEventListener('click', async () => {
   state.chars[idx] = Object.assign(omit(d, APP_KEYS), { id: state.cur });
   saveChars(); refreshView();
   state.search = null; state.searchHits = [];
-  if (wallImg !== state.wallImage) { state.wallImage = wallImg; await putBlob('wallImage', wallImg); }
+  if ((wallImg || null) !== (state.wallImages[state.cur] || null)) { state.wallImages[state.cur] = wallImg || null; await putBlob('wall:' + state.cur, wallImg || null); }
   state.config.server = $('#f-server').value.trim();
   state.config.token = $('#f-token').value.trim();
   writeLS('cc.config', state.config);
@@ -1188,7 +1194,8 @@ $('#btn-del-char').addEventListener('click', async () => {
   state.messages = roomOf(state.cur);
   saveChars(); refreshView();
   syncSettings();
-  uploadAssets({ avatars: { [cid]: '' }, decos: { [cid]: { npc: '', pc: '' } } });
+  delete state.wallImages[cid]; putBlob('wall:' + cid, null).catch(() => {});
+  uploadAssets({ avatars: { [cid]: '' }, decos: { [cid]: { npc: '', pc: '' } }, walls: { [cid]: '' } });
   $('#settings').hidden = true;
   applyTheme(); openList();
   toast(`${name}을(를) 삭제했습니다.`);
@@ -1585,7 +1592,15 @@ function addChar() {
 if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', $('#top').offsetHeight + 'px')).observe($('#top'));
 
 (async function boot() {
-  try { state.wallImage = await getBlob('wallImage'); } catch (e) { /* 없음 */ }
+  try {
+    for (const ch of state.chars) state.wallImages[ch.id] = await getBlob('wall:' + ch.id);
+    // 예전 공통 배경 사진 → 모든 방으로 옮김
+    const legacy = await getBlob('wallImage');
+    if (legacy) {
+      for (const ch of state.chars) if (!state.wallImages[ch.id]) { state.wallImages[ch.id] = legacy; await putBlob('wall:' + ch.id, legacy); }
+      await putBlob('wallImage', null);
+    }
+  } catch (e) { /* 없음 */ }
   applyTheme();
   try {
     const seen = new Set();
