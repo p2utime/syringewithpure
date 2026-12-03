@@ -401,14 +401,15 @@ function textBubble(m, hit, deco) {
   if (!deco || !m.text) return `<div class="bubble${hit}">${esc(m.text)}</div>`;
   return `<div class="bubble has-deco${hit}" style="--dw:${deco.w}px"><span>${esc(m.text)}</span><img class="b-deco" src="${deco.src}" alt="" aria-hidden="true" draggable="false"></div>`;
 }
-// 장식이 위로 튀어나온 만큼 윗줄과 간격 벌림 (말풍선에 30%쯤 걸침, 캐릭터 첫 말풍선은 이름 자리 20px가 이미 비어 있음)
+// 장식이 위로 튀어나온 만큼 자리 벌림 (말풍선에 30%쯤 걸침)
 function decoGap(m, dir, first) {
   if (!first || !m.text || m.call || m.image || state.settings.theme !== 'kakao') return '';
   const d = decoFor(dir);
   if (!d) return '';
   const rise = Math.round(d.h - d.w * 0.3);
+  // 캐릭터: 이름은 그대로, 말풍선을 장식 높이만큼 이름 아래로 내림
   return dir === 'in'
-    ? ` style="margin-top:${Math.max(12, rise - 16)}px;--dwn:${d.w}px"`
+    ? ` style="padding-top:${20 + Math.max(0, rise)}px"`
     : ` style="margin-top:${Math.max(12, rise + 2)}px"`;
 }
 
