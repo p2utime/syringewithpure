@@ -118,6 +118,16 @@
 
   <div class="s-panel" data-panel="look" role="tabpanel" hidden>
     <div class="s-sect">이 방</div>
+    <section class="s-card kakao-only"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></span><h2>말풍선 장식</h2><span class="s-desc">카카오톡 테마 전용</span></div>
+      <div class="s-decos">
+        <div class="s-deco"><button type="button" class="s-deco-box" data-pick="npc" aria-label="캐릭터 말풍선 장식 PNG 고르기"></button><span class="s-deco-t">캐릭터 말풍선</span><button type="button" class="s-deco-del" data-del="npc">삭제</button></div>
+        <div class="s-deco"><button type="button" class="s-deco-box" data-pick="pc" aria-label="내 말풍선 장식 PNG 고르기"></button><span class="s-deco-t">내 말풍선</span><button type="button" class="s-deco-del" data-del="pc">삭제</button></div>
+      </div>
+      <input type="file" id="deco-file" accept="image/png,image/webp,image/gif,image/*" hidden>
+      <div class="s-lbl s-gap">크기</div>
+      <div class="s-chips" id="f-decoSize" role="radiogroup" aria-label="장식 크기"><button type="button" role="radio" data-v="작게">작게</button><button type="button" role="radio" data-v="보통">보통</button><button type="button" role="radio" data-v="크게">크게</button></div>
+      <p class="s-hint">이어 보내는 말풍선 중 첫 번째의 오른쪽 위에 붙습니다. 배경이 투명한 PNG를 추천합니다.</p>
+    </section>
     <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.3-1.1-1.6-1.1-2.7 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.4 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg></span><h2>포인트 컬러</h2><span class="s-desc">이 방에만 적용</span></div>
       <div class="s-swatches" id="f-accent"></div>
       <div class="s-hex">

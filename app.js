@@ -24,10 +24,13 @@ const DEFAULT_SETTINGS = {
   theme: 'imessage',
   wall: '기본',
   halftone: true,
-  accent: '#2EA3E0'
+  accent: '#2EA3E0',
+  decoNpc: '', decoPc: '', decoNpcR: 1, decoPcR: 1, decoSize: '보통'   // 말풍선 장식 PNG (카카오톡 테마)
 };
 const SWATCHES = ['#2EA3E0', '#1677BA', '#FF8FAB', '#8E7CFF', '#2E2C29'];
 const APP_KEYS = ['theme', 'wall', 'halftone'];          // 모든 방 공통 설정
+const BIG_KEYS = ['avatar', 'decoNpc', 'decoPc'];        // 이미지: 설정 동기화 대신 assets로 주고받음
+const DECO_W = { '작게': 32, '보통': 42, '크게': 54 };
 const MAX_CHARS = 3;
 const CHAR_COLORS = ['#2EA3E0', '#8E7CFF', '#FF8FAB', '#1677BA', '#2E2C29'];
 const WALLS = ['기본', '도트', '스카이', '하프톤 스카이', '별 하프톤'];
@@ -385,6 +388,26 @@ function callChip(m, kakao) {
   return `<div class="call-chip${bad ? ' bad' : ''}"><span class="ci">${icon}</span>${label}</div>`;
 }
 
+// 말풍선 장식 PNG (카카오톡 테마): 이어 보낸 말풍선 중 첫 번째의 오른쪽 위에 붙음
+function decoFor(dir) {
+  const s = state.settings;
+  const src = dir === 'in' ? s.decoNpc : s.decoPc;
+  if (!src) return null;
+  const w = DECO_W[s.decoSize] || 42;
+  const r = Math.min(2, Math.max(0.3, (dir === 'in' ? s.decoNpcR : s.decoPcR) || 1));
+  return { src, w, h: Math.round(w * r) };
+}
+function textBubble(m, hit, deco) {
+  if (!deco || !m.text) return `<div class="bubble${hit}">${esc(m.text)}</div>`;
+  return `<div class="bubble has-deco${hit}" style="--dw:${deco.w}px"><span>${esc(m.text)}</span><img class="b-deco" src="${deco.src}" alt="" aria-hidden="true" draggable="false"></div>`;
+}
+// 장식이 위로 튀어나온 만큼 윗줄과 간격 벌림 (캐릭터 첫 말풍선은 이름 자리 20px가 이미 비어 있음)
+function decoGap(m, dir, first) {
+  if (!first || !m.text || m.call || m.image || state.settings.theme !== 'kakao') return '';
+  const d = decoFor(dir);
+  return d ? ` style="margin-top:${Math.max(12, d.h - 8 - (dir === 'in' ? 20 : 0))}px"` : '';
+}
+
 function sameGroup(a, b) { return a && b && a.role === b.role && Math.abs(b.ts - a.ts) < 2 * 60e3 && dayKey(a.ts) === dayKey(b.ts); }
 
 function renderList(forceBottom) {
@@ -410,13 +433,13 @@ function renderList(forceBottom) {
       : m.image
       ? `<div class="bubble photo"><img src="${m.image}" alt="보낸 사진"></div>`
       : (m.img && !m.text) ? '<div class="bubble photo-missing"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>다른 기기에서 보낸 사진</div>'
-      : `<div class="bubble${hit}">${esc(m.text)}</div>`;
+      : textBubble(m, hit, kakao && first ? decoFor(dir) : null);
     if (kakao) {
       if (dir === 'in') {
-        html += `<div class="${cls}" data-id="${m.id}">${first ? avatarHtml() + `<span class="nm">${esc(s.name)}</span>` : ''}${bubble}${last ? `<div class="meta">${hhmm(m.ts)}</div>` : ''}</div>`;
+        html += `<div class="${cls}" data-id="${m.id}"${decoGap(m, dir, first)}>${first ? avatarHtml() + `<span class="nm">${esc(s.name)}</span>` : ''}${bubble}${last ? `<div class="meta">${hhmm(m.ts)}</div>` : ''}</div>`;
       } else {
         const meta = (m.failed ? failTag : (m.read ? '' : '<span class="unread">1</span>')) + (last ? `<span>${hhmm(m.ts)}</span>` : '');
-        html += `<div class="${cls}" data-id="${m.id}"><div class="meta">${meta}</div>${bubble}</div>`;
+        html += `<div class="${cls}" data-id="${m.id}"${decoGap(m, dir, first)}><div class="meta">${meta}</div>${bubble}</div>`;
       }
     } else {
       html += `<div class="${cls}" data-id="${m.id}">${bubble}${failTag}</div>`;
@@ -465,7 +488,7 @@ async function api(path, body) {
   return data;
 }
 function syncSettings() {
-  const settings = { app: state.app, chars: state.chars.map((c) => omit(c, ['avatar'])) };
+  const settings = { app: state.app, chars: state.chars.map((c) => omit(c, BIG_KEYS)) };
   return api('/api/settings', { settings }).then((r) => {
     if (r && r.settingsTs) { state.config.settingsTs = r.settingsTs; writeLS('cc.config', state.config); }
   }).catch(() => {});
@@ -508,8 +531,9 @@ async function syncNow() {
     if (!c.migrated) {
       const rows = allMessages().map(rowOf);
       for (let i = 0; i < rows.length; i += 400) await api('/api/log', { messages: rows.slice(i, i + 400) });
-      const avatars = {}; state.chars.forEach((ch) => { if (ch.avatar) avatars[ch.id] = ch.avatar; });
-      if (Object.keys(avatars).length || state.wallImage) await uploadAssets({ avatars, wallImage: state.wallImage || '' });
+      const avatars = {}, decos = {};
+      state.chars.forEach((ch) => { if (ch.avatar) avatars[ch.id] = ch.avatar; if (ch.decoNpc || ch.decoPc) decos[ch.id] = { npc: ch.decoNpc || '', pc: ch.decoPc || '' }; });
+      if (Object.keys(avatars).length || Object.keys(decos).length || state.wallImage) await uploadAssets({ avatars, decos, wallImage: state.wallImage || '' });
       c.migrated = true; writeLS('cc.config', c);
       await syncSettings();
     }
@@ -536,7 +560,8 @@ async function syncNow() {
     if ((res.assetsTs || 0) > (c.assetsTs || 0)) {
       const a = await api('/api/assets', { get: true });
       const av = a.avatars || (a.avatar ? { c1: a.avatar } : {});
-      state.chars.forEach((ch) => { ch.avatar = av[ch.id] || ''; });
+      const dc = a.decos || {};
+      state.chars.forEach((ch) => { ch.avatar = av[ch.id] || ''; ch.decoNpc = (dc[ch.id] || {}).npc || ''; ch.decoPc = (dc[ch.id] || {}).pc || ''; });
       saveChars(); refreshView();
       state.wallImage = a.wallImage || null;
       await putBlob('wallImage', state.wallImage);
@@ -568,7 +593,7 @@ async function syncNow() {
 // 다른 기기에서 바꾼 설정 반영 (프로필 사진은 기기에 있는 것 유지)
 function applyRemoteSettings(rs) {
   if (Array.isArray(rs.chars) && rs.chars.length) {
-    state.chars = rs.chars.slice(0, MAX_CHARS).map((ch) => Object.assign({}, ch, { avatar: (charById(ch.id) || {}).avatar || '' }));
+    state.chars = rs.chars.slice(0, MAX_CHARS).map((ch) => Object.assign({}, ch, pick(charById(ch.id) || {}, BIG_KEYS)));
     state.app = Object.assign(pick(DEFAULT_SETTINGS, APP_KEYS), rs.app || {});
   } else {
     // 예전 형식: 캐릭터 한 명
@@ -929,7 +954,7 @@ document.addEventListener('click', (e) => {
 
 // ------------------------------------------------------------------ settings
 const FIELDS = ['name', 'notifyName', 'profile', 'tone', 'examples', 'me', 'extra', 'away'];
-const CHIPS = ['proactiveFreq', 'callFreq'];
+const CHIPS = ['proactiveFreq', 'callFreq', 'decoSize'];
 const SWITCHES = ['split', 'proactive', 'halftone'];
 
 function openSettings() {
@@ -993,6 +1018,14 @@ function paintDraft() {
     if (w === '하프톤 스카이') t.innerHTML = skySvg();
     if (w === '별 하프톤') t.innerHTML = starsSvg(rgb, d.accent);
   });
+  // 말풍선 장식
+  ['npc', 'pc'].forEach((k) => {
+    const src = d[k === 'npc' ? 'decoNpc' : 'decoPc'];
+    const box = document.querySelector(`[data-pick="${k}"]`);
+    box.classList.toggle('on', !!src);
+    box.innerHTML = src ? `<img src="${src}" alt="">` : '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+    document.querySelector(`[data-del="${k}"]`).hidden = !src;
+  });
   // 색
   const custom = !SWATCHES.includes(d.accent);
   $('#f-accent').innerHTML = SWATCHES.map((c) => `<button type="button" class="s-sw" data-color="${c}" aria-label="${c}" aria-pressed="${d.accent.toUpperCase() === c.toUpperCase()}" style="background:${c};color:${c}"></button>`).join('')
@@ -1033,6 +1066,28 @@ $('#f-hex').addEventListener('input', (e) => {
 $('#f-hex').addEventListener('blur', (e) => { e.target.value = state.draft.accent.toUpperCase(); e.target.parentElement.classList.remove('bad'); });
 document.querySelector('.s-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { setTab(b.dataset.tab); $('#settings').scrollTop = 0; } });
 CHIPS.forEach((k) => $('#f-' + k).addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) { state.draft[k] = b.dataset.v; paintDraft(); } }));
+// 말풍선 장식 PNG 고르기·지우기 (투명 배경 유지, 긴 변 240px로 줄임)
+async function resizePng(file, max) {
+  const img = await loadImage(file);
+  const r = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.round(img.naturalWidth * r), h = Math.round(img.naturalHeight * r);
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').drawImage(img, 0, 0, w, h);
+  return { url: c.toDataURL('image/png'), ratio: h / w };
+}
+document.querySelector('.s-decos').addEventListener('click', (e) => {
+  const pickBtn = e.target.closest('[data-pick]'), del = e.target.closest('[data-del]');
+  if (pickBtn) { state.decoTarget = pickBtn.dataset.pick; $('#deco-file').click(); }
+  if (del) { const k = del.dataset.del === 'npc' ? 'decoNpc' : 'decoPc'; state.draft[k] = ''; paintDraft(); }
+});
+$('#deco-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const { url, ratio } = await resizePng(f, 240);
+    const k = state.decoTarget === 'npc' ? 'decoNpc' : 'decoPc';
+    state.draft[k] = url; state.draft[k + 'R'] = ratio; paintDraft();
+  } catch (err) { toast(err.message); }
+});
 $('#set-avatar-btn').addEventListener('click', () => $('#set-avatar-file').click());
 $('#set-avatar').addEventListener('click', () => $('#set-avatar-file').click());
 $('#set-avatar-file').addEventListener('change', async (e) => {
@@ -1047,6 +1102,9 @@ $('#set-save').addEventListener('click', async () => {
   const wallImg = d._wallImage; delete d._wallImage;
   const assetFields = {};
   if ((d.avatar || '') !== (state.settings.avatar || '')) assetFields.avatars = { [state.cur]: d.avatar || '' };
+  if ((d.decoNpc || '') !== (state.settings.decoNpc || '') || (d.decoPc || '') !== (state.settings.decoPc || '')) {
+    assetFields.decos = { [state.cur]: { npc: d.decoNpc || '', pc: d.decoPc || '' } };
+  }
   if ((wallImg || null) !== (state.wallImage || null)) assetFields.wallImage = wallImg || '';
   // 모든 방 공통 설정과 이 방(캐릭터) 설정을 나눠 저장
   state.app = pick(d, APP_KEYS);
@@ -1090,7 +1148,7 @@ $('#btn-del-char').addEventListener('click', async () => {
   state.messages = roomOf(state.cur);
   saveChars(); refreshView();
   syncSettings();
-  uploadAssets({ avatars: { [cid]: '' } });
+  uploadAssets({ avatars: { [cid]: '' }, decos: { [cid]: { npc: '', pc: '' } } });
   $('#settings').hidden = true;
   applyTheme(); openList();
   toast(`${name}을(를) 삭제했습니다.`);
