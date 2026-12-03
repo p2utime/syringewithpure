@@ -205,13 +205,11 @@
 </div>
 <div id="call" hidden role="dialog" aria-modal="true" aria-label="음성 통화"></div>
 <div id="msg-menu" hidden>
-  <div class="mm-sheet" role="menu" aria-label="메시지 메뉴">
-    <div class="mm-group">
-      <button type="button" role="menuitem" data-act="copy" id="mm-copy">복사</button>
-      <button type="button" role="menuitem" data-act="regen" id="mm-regen">다시 받기</button>
-      <button type="button" role="menuitem" data-act="del" id="mm-del" class="danger">삭제</button>
-    </div>
-    <button type="button" role="menuitem" data-act="cancel" class="mm-cancel">취소</button>
+  <div class="mm-pop" role="menu" aria-label="메시지 메뉴">
+    <button type="button" role="menuitem" data-act="copy" id="mm-copy">복사</button>
+    <button type="button" role="menuitem" data-act="regen" id="mm-regen">다시 받기</button>
+    <button type="button" role="menuitem" data-act="del" id="mm-del" class="danger">삭제</button>
+    <i class="mm-arrow" aria-hidden="true"></i>
   </div>
 </div>
 <script src="app.js"></script>

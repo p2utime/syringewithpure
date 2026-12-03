@@ -417,18 +417,19 @@ body:not(.set-kakao) .kakao-only{display:none}
 #list .bubble,#list .call-chip{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 #list .msg .bubble,#list .msg .call-chip{transition:transform .15s,box-shadow .15s}
 #list .msg.picked .bubble,#list .msg.picked .call-chip{transform:scale(.97);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.35),0 6px 18px rgba(0,0,0,.12)!important}
-#msg-menu{position:fixed;inset:0;z-index:30;background:rgba(10,16,24,.28);display:flex;align-items:flex-end;justify-content:center;padding:0 10px calc(10px + var(--safe-bottom))}
+#msg-menu{position:fixed;inset:0;z-index:30;background:rgba(10,16,24,.12)}
 #msg-menu[hidden]{display:none}
-.mm-sheet{width:100%;max-width:420px;display:flex;flex-direction:column;gap:8px;animation:mmUp .2s ease-out}
-@keyframes mmUp{from{transform:translateY(24px);opacity:0}to{transform:none;opacity:1}}
-@media (prefers-reduced-motion:reduce){.mm-sheet{animation:none}}
-.mm-group{display:flex;flex-direction:column;border-radius:16px;overflow:hidden;background:rgba(255,255,255,.96);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
-.mm-group button,.mm-cancel{border:0;background:none;height:54px;font:inherit;font-size:17px;color:#1C1C1E;letter-spacing:-0.02em;cursor:pointer}
-.mm-group button + button{border-top:.5px solid rgba(60,60,67,.2)}
-.mm-group button[hidden]{display:none}
-.mm-group button:active,.mm-cancel:active{background:rgba(0,0,0,.05)}
-.mm-group .danger{color:#E5372C}
-.mm-cancel{border-radius:16px;background:#fff;font-weight:600}
+.mm-pop{position:fixed;display:flex;align-items:stretch;border-radius:13px;background:rgba(44,44,46,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 8px 24px rgba(0,0,0,.22);animation:mmPop .15s ease-out}
+@keyframes mmPop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.mm-pop{animation:none}}
+.mm-pop button{border:0;background:none;color:#fff;font:inherit;font-size:15px;font-weight:600;letter-spacing:-0.02em;padding:0 16px;height:42px;cursor:pointer;white-space:nowrap}
+.mm-pop button + button{border-left:.5px solid rgba(255,255,255,.22)}
+.mm-pop button[hidden]{display:none}
+.mm-pop button:first-of-type{border-radius:13px 0 0 13px}
+.mm-pop button:active{background:rgba(255,255,255,.12)}
+.mm-pop .danger{color:#FF6B5E}
+.mm-arrow{position:absolute;top:100%;width:14px;height:8px;margin-left:-7px;background:rgba(44,44,46,.94);clip-path:polygon(0 0,100% 0,50% 100%)}
+.mm-pop.below .mm-arrow{top:auto;bottom:100%;clip-path:polygon(50% 0,100% 100%,0 100%)}
 /* 기억 */
 .s-mem-foot{display:flex;align-items:flex-start;gap:10px;margin-top:2px}
 .s-mem-foot .s-hint{flex:1}

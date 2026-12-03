@@ -1382,24 +1382,26 @@ function openMsgMenu(id) {
   const row = document.querySelector(`#list [data-id="${id}"]`);
   if (row) row.classList.add('picked');
   $('#msg-menu').hidden = false;
-  // 누른 말풍선이 메뉴에 가리면 위로 올려서 보이게
-  if (row) {
-    // 메뉴가 올라오는 애니메이션 중이라 실제 위치 대신 다 올라온 뒤 위치로 계산
-    const sheetTop = () => $('#msg-menu').getBoundingClientRect().bottom - parseFloat(getComputedStyle($('#msg-menu')).paddingBottom) - $('.mm-sheet').offsetHeight;
-    const gap = () => row.getBoundingClientRect().bottom - sheetTop() + 16;
-    if (gap() > 0) {
-      const list = $('#list');
-      const sp = document.createElement('div');   // 맨 아래 말풍선도 올라올 자리
-      sp.className = 'mm-spacer'; sp.style.cssText = `flex:none;height:${$('.mm-sheet').offsetHeight + 24}px`;
-      list.appendChild(sp);
-      list.scrollTop += gap();
-    }
-  }
+  placeMsgMenu(row);
   if (navigator.vibrate) navigator.vibrate(8);
+}
+// 누른 말풍선 바로 위에 메뉴를 띄움 (위쪽 자리가 모자라면 아래)
+function placeMsgMenu(row) {
+  const pop = $('.mm-pop'), arrow = $('.mm-arrow');
+  const b = (row && row.querySelector('.bubble, .call-chip')) || row;
+  if (!b) return;
+  const r = b.getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight, vw = window.innerWidth;
+  const topLimit = ($('#top').getBoundingClientRect().bottom || 60) + 8;
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - w / 2), vw - w - 8);
+  const above = r.top - h - 12 >= topLimit;
+  pop.style.left = left + 'px';
+  pop.style.top = (above ? r.top - h - 12 : Math.min(r.bottom + 12, window.innerHeight - h - 12)) + 'px';
+  pop.classList.toggle('below', !above);
+  arrow.style.left = Math.min(Math.max(14, r.left + r.width / 2 - left), w - 14) + 'px';
 }
 function closeMsgMenu() {
   $('#msg-menu').hidden = true;
-  document.querySelectorAll('#list .mm-spacer').forEach((el) => el.remove());
   document.querySelectorAll('#list .picked').forEach((el) => el.classList.remove('picked'));
   state.menuMsg = null;
 }
@@ -1413,7 +1415,7 @@ async function deleteMsg(m) {
 }
 $('#msg-menu').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
-  if (!b && e.target.closest('.mm-sheet')) return;
+  if (!b && e.target.closest('.mm-pop')) return;
   const m = state.menuMsg, act = b && b.dataset.act;
   closeMsgMenu();
   if (!m || !act || act === 'cancel') return;
@@ -1428,6 +1430,7 @@ $('#msg-menu').addEventListener('click', async (e) => {
     reply(0, state.cur);
   }
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#msg-menu').hidden) closeMsgMenu(); });
 (function longPress() {
   const list = $('#list');
   let t = null, sx = 0, sy = 0;
