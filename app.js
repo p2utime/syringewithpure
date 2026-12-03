@@ -27,12 +27,15 @@ const DEFAULT_SETTINGS = {
   accent: '#2EA3E0'
 };
 const SWATCHES = ['#2EA3E0', '#1677BA', '#FF8FAB', '#8E7CFF', '#2E2C29'];
+const APP_KEYS = ['theme', 'wall', 'halftone'];          // 모든 방 공통 설정
+const MAX_CHARS = 3;
+const CHAR_COLORS = ['#2EA3E0', '#8E7CFF', '#FF8FAB', '#1677BA', '#2E2C29'];
 const WALLS = ['기본', '도트', '스카이', '하프톤 스카이', '별 하프톤'];
 
 // ------------------------------------------------------------------ state
 const $ = (s) => document.querySelector(s);
 const state = {
-  settings: Object.assign({}, DEFAULT_SETTINGS, readLS('cc.settings', {})),
+  settings: null,
   config: Object.assign({ server: PRESET.server, token: PRESET.token, userId: '' }, readLS('cc.config', {})),
   messages: [],
   typing: false,
@@ -53,6 +56,37 @@ if (!state.config.userId) {
   state.config.migrated = true; // 새 기기는 올릴 옛 기록이 없습니다
   writeLS('cc.config', state.config);
 }
+
+// ------------------------------------------------------------------ 캐릭터 (최대 3명, 방마다 하나)
+function pick(o, keys) { const r = {}; keys.forEach((k) => { if (o && k in o) r[k] = o[k]; }); return r; }
+function omit(o, keys) { const r = Object.assign({}, o); keys.forEach((k) => delete r[k]); return r; }
+function charById(id) { return state.chars.find((c) => c.id === id); }
+function viewOf(id) { return Object.assign({}, DEFAULT_SETTINGS, state.app, charById(id) || {}); }
+function refreshView() { state.settings = viewOf(state.cur); }
+function saveChars() { writeLS('cc.chars', state.chars); writeLS('cc.app', state.app); writeLS('cc.cur', state.cur); }
+function roomOf(id) { return state.rooms[id] || (state.rooms[id] = []); }
+function allMessages() { return Object.values(state.rooms).flat(); }
+function unreadOf(id) { return roomOf(id).filter((m) => m.seen === false).length; }
+function unreadOthers() { return state.chars.reduce((n, c) => n + (c.id === state.cur ? 0 : unreadOf(c.id)), 0); }
+(function loadChars() {
+  let chars = readLS('cc.chars', null), app = readLS('cc.app', null);
+  if (!Array.isArray(chars) || !chars.length) {
+    // 예전 버전(캐릭터 한 명)에서 옮겨 옴
+    const old = Object.assign({}, DEFAULT_SETTINGS, readLS('cc.settings', {}));
+    chars = [Object.assign(omit(old, APP_KEYS), { id: 'c1' })];
+    app = pick(old, APP_KEYS);
+  }
+  state.chars = chars;
+  state.app = Object.assign(pick(DEFAULT_SETTINGS, APP_KEYS), app || {});
+  state.cur = readLS('cc.cur', chars[0].id);
+  if (!charById(state.cur)) state.cur = chars[0].id;
+  state.rooms = {};
+  chars.forEach((c) => { state.rooms[c.id] = []; });
+  state.messages = state.rooms[state.cur];
+  state.view = 'room';
+  saveChars();
+  refreshView();
+})();
 
 // ------------------------------------------------------------------ storage
 function readLS(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch (e) { return d; } }
@@ -83,6 +117,7 @@ async function tx(store, mode, fn) {
 const putMsg = (m) => tx('messages', 'readwrite', (s) => s.put(m));
 const allMsgs = () => tx('messages', 'readonly', (s) => s.getAll());
 const clearMsgs = () => tx('messages', 'readwrite', (s) => s.clear());
+const delMsgs = (ids) => tx('messages', 'readwrite', (s) => { ids.forEach((id) => s.delete(id)); });
 const putBlob = (k, v) => tx('blobs', 'readwrite', (s) => s.put({ k, v }));
 const getBlob = async (k) => { const r = await tx('blobs', 'readonly', (s) => s.get(k)); return r ? r.v : null; };
 
@@ -263,7 +298,8 @@ function avatarHtml(cls = '') {
 function renderTop() {
   const s = state.settings;
   const chev = '<svg width="6" height="10" viewBox="0 0 6 10" fill="none" stroke="#8E8E93" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m1 1 4 4-4 4"/></svg>';
-  const back = (w, h, sw) => `<span class="icon-btn deco" aria-hidden="true"><svg width="${w}" height="${h}" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"><path d="M10 2 2 10l8 8"/></svg></span>`;
+  const n = unreadOthers();
+  const back = (w, h, sw) => `<button type="button" class="icon-btn back-btn" id="btn-rooms" aria-label="대화 목록${n ? ', 안 읽은 메시지 ' + n + '개' : ''}"><svg width="${w}" height="${h}" viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2 2 10l8 8"/></svg>${n ? `<span class="back-n">${n > 99 ? '99+' : n}</span>` : ''}</button>`;
   const info = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v6M12 7.5v.01"/></svg>';
   const menu = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
   const glass = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m20 20-4.8-4.8"/></svg>';
@@ -387,7 +423,7 @@ function renderList(forceBottom) {
       if (i === lastOutIdx && m.read && !m.failed) html += `<div class="receipt"><b>읽음</b> ${hhmm(m.readAt || m.ts)}</div>`;
     }
   });
-  if (state.typing) {
+  if (state.typing && (state.typingCid || state.cur) === state.cur) {
     const dots = '<div class="typing"><i></i><i></i><i></i></div>';
     const prev = ms[ms.length - 1];
     if (kakao) {
@@ -429,8 +465,8 @@ async function api(path, body) {
   return data;
 }
 function syncSettings() {
-  const { avatar, ...rest } = state.settings;
-  return api('/api/settings', { settings: rest }).then((r) => {
+  const settings = { app: state.app, chars: state.chars.map((c) => omit(c, ['avatar'])) };
+  return api('/api/settings', { settings }).then((r) => {
     if (r && r.settingsTs) { state.config.settingsTs = r.settingsTs; writeLS('cc.config', state.config); }
   }).catch(() => {});
 }
@@ -444,14 +480,15 @@ function queueSync(m) {
   syncTimer = setTimeout(flushSync, 2500);
 }
 function rowOf(m) {
-  const r = { id: m.id, role: m.role, text: m.text || '', ts: m.ts, img: !!(m.image || m.img), failed: !!m.failed };
+  const r = { id: m.id, cid: m.cid || 'c1', role: m.role, text: m.text || '', ts: m.ts, img: !!(m.image || m.img), failed: !!m.failed };
   if (m.call) { r.call = m.call; r.dur = m.dur || 0; }
   return r;
 }
 async function flushSync() {
   if (!syncQueue.size || !state.config.server || !state.config.token) return;
   const ids = [...syncQueue]; syncQueue.clear();
-  const rows = ids.map((id) => state.messages.find((m) => m.id === id)).filter(Boolean).map(rowOf);
+  const all = allMessages();
+  const rows = ids.map((id) => all.find((m) => m.id === id)).filter(Boolean).map(rowOf);
   try { await api('/api/log', { messages: rows }); }
   catch (e) { ids.forEach((id) => syncQueue.add(id)); }
 }
@@ -469,50 +506,80 @@ async function syncNow() {
   try {
     // 업데이트 전부터 쓰던 기기: 기존 대화 글자를 한 번 올려 둡니다
     if (!c.migrated) {
-      const rows = state.messages.map(rowOf);
+      const rows = allMessages().map(rowOf);
       for (let i = 0; i < rows.length; i += 400) await api('/api/log', { messages: rows.slice(i, i + 400) });
-      if (state.settings.avatar || state.wallImage) await uploadAssets({ avatar: state.settings.avatar || '', wallImage: state.wallImage || '' });
+      const avatars = {}; state.chars.forEach((ch) => { if (ch.avatar) avatars[ch.id] = ch.avatar; });
+      if (Object.keys(avatars).length || state.wallImage) await uploadAssets({ avatars, wallImage: state.wallImage || '' });
       c.migrated = true; writeLS('cc.config', c);
       await syncSettings();
     }
     const res = await api('/api/sync', { since: c.syncSince || 0, settingsTs: c.settingsTs || 0 });
     let changed = false;
     if ((res.clearedAt || 0) > (c.clearedAt || 0)) {
-      // 다른 기기에서 대화 기록을 지운 경우
-      await clearMsgs(); state.messages = []; syncQueue.clear();
+      // 다른 기기에서 대화 기록을 모두 지운 경우
+      await clearMsgs(); Object.keys(state.rooms).forEach((k) => { state.rooms[k] = []; }); syncQueue.clear();
       c.clearedAt = res.clearedAt; changed = true;
     }
+    c.cleared = c.cleared || {};
+    for (const [cid, ts] of Object.entries(res.cleared || {})) {
+      // 다른 기기에서 한 방의 대화 기록을 지운 경우
+      if (ts > (c.cleared[cid] || 0)) {
+        await delMsgs(roomOf(cid).map((m) => m.id)); state.rooms[cid] = [];
+        c.cleared[cid] = ts; changed = true;
+      }
+    }
     if (res.settings) {
-      state.settings = Object.assign({}, DEFAULT_SETTINGS, res.settings, { avatar: state.settings.avatar });
-      writeLS('cc.settings', state.settings);
+      applyRemoteSettings(res.settings);
       c.settingsTs = res.settingsTs;
       changed = true;
     }
     if ((res.assetsTs || 0) > (c.assetsTs || 0)) {
       const a = await api('/api/assets', { get: true });
-      state.settings.avatar = a.avatar || '';
-      writeLS('cc.settings', state.settings);
+      const av = a.avatars || (a.avatar ? { c1: a.avatar } : {});
+      state.chars.forEach((ch) => { ch.avatar = av[ch.id] || ''; });
+      saveChars(); refreshView();
       state.wallImage = a.wallImage || null;
       await putBlob('wallImage', state.wallImage);
       c.assetsTs = a.assetsTs;
       changed = true;
     }
+    const all = allMessages();
     for (const sm of res.messages || []) {
-      const local = state.messages.find((m) => m.id === sm.id);
+      const local = all.find((m) => m.id === sm.id);
       if (local) {
         if (!!local.failed !== !!sm.failed) { local.failed = sm.failed; await putMsg(local); changed = true; }
         continue;
       }
-      const m = { id: sm.id, role: sm.role, text: sm.text, ts: sm.ts, img: sm.img, failed: sm.failed, read: true };
+      const cid = sm.cid || 'c1';
+      if (!charById(cid)) continue;
+      if ((c.cleared && c.cleared[cid] || 0) > sm.ts) continue;
+      const m = { id: sm.id, cid, role: sm.role, text: sm.text, ts: sm.ts, img: sm.img, failed: sm.failed, read: true };
       if (sm.call) { m.call = sm.call; m.dur = sm.dur || 0; }
-      state.messages.push(m); await putMsg(m); changed = true;
+      roomOf(cid).push(m); await putMsg(m); changed = true;
     }
-    if (changed) state.messages.sort((a, b) => a.ts - b.ts);
+    if (changed) Object.values(state.rooms).forEach((r) => r.sort((a, b) => a.ts - b.ts));
+    state.messages = roomOf(state.cur);
     c.syncSince = res.now - 5000;
     writeLS('cc.config', c);
-    if (changed) { applyTheme(); render(); }
+    if (changed) { applyTheme(); render(); if (state.view === 'list') renderRooms(); }
   } catch (e) { /* 오프라인 등: 다음에 다시 */ }
   finally { syncing = false; }
+}
+// 다른 기기에서 바꾼 설정 반영 (프로필 사진은 기기에 있는 것 유지)
+function applyRemoteSettings(rs) {
+  if (Array.isArray(rs.chars) && rs.chars.length) {
+    state.chars = rs.chars.slice(0, MAX_CHARS).map((ch) => Object.assign({}, ch, { avatar: (charById(ch.id) || {}).avatar || '' }));
+    state.app = Object.assign(pick(DEFAULT_SETTINGS, APP_KEYS), rs.app || {});
+  } else {
+    // 예전 형식: 캐릭터 한 명
+    const c1 = charById('c1') || {};
+    state.chars = [Object.assign(omit(rs, APP_KEYS), { id: 'c1', avatar: c1.avatar || '' })];
+    state.app = Object.assign(pick(DEFAULT_SETTINGS, APP_KEYS), pick(rs, APP_KEYS));
+  }
+  state.chars.forEach((ch) => roomOf(ch.id));
+  if (!charById(state.cur)) state.cur = state.chars[0].id;
+  state.messages = roomOf(state.cur);
+  saveChars(); refreshView();
 }
 async function saveConfigForSW() {
   try {
@@ -522,15 +589,29 @@ async function saveConfigForSW() {
 }
 
 // ------------------------------------------------------------------ messaging
+function isViewing(cid) { return cid === state.cur && state.view === 'room' && document.visibilityState === 'visible'; }
 async function addMessage(m) {
   m.id = m.id || uid();
   m.ts = m.ts || Date.now();
-  const dup = state.messages.find((x) => x.id === m.id);
+  m.cid = m.cid || state.cur;
+  const room = roomOf(m.cid);
+  const dup = room.find((x) => x.id === m.id);
   if (dup) return dup;
-  state.messages.push(m);
+  if (m.role === 'assistant' && !isViewing(m.cid)) m.seen = false;
+  room.push(m);
   await putMsg(m);
   queueSync(m);
+  if (m.seen === false) unreadChanged();
   return m;
+}
+// 다른 방에 새 메시지가 오면 목록·뒤로가기 숫자 갱신
+function unreadChanged() {
+  if (state.view === 'list') renderRooms();
+  else if (state.search === null || state.search === undefined) renderTop();
+}
+async function markSeen(cid) {
+  const now = roomOf(cid).filter((m) => m.seen === false);
+  for (const m of now) { m.seen = true; await putMsg(m); }
 }
 
 async function send() {
@@ -541,16 +622,17 @@ async function send() {
   ta.value = ''; autoGrow();
   state.pendingImage = null; $('#preview').hidden = true;
   state.error = false;
-  if (img) await addMessage({ role: 'user', image: img, text: '', read: false });
-  if (text) await addMessage({ role: 'user', text, read: false });
+  const cid = state.cur;
+  if (img) await addMessage({ cid, role: 'user', image: img, text: '', read: false });
+  if (text) await addMessage({ cid, role: 'user', text, read: false });
   updateSendBtn();
   renderList(true);
   clearTimeout(state.replyTimer);
-  state.replyTimer = setTimeout(reply, 1400);
+  state.replyTimer = setTimeout(() => reply(0, cid), 1400);
 }
 
-function buildHistory() {
-  const usable = state.messages.filter((m) => !m.failed);
+function buildHistory(cid = state.cur) {
+  const usable = roomOf(cid).filter((m) => !m.failed);
   let lastAssistant = -1;
   usable.forEach((m, i) => { if (m.role === 'assistant') lastAssistant = i; });
   const recent = usable.slice(-30);
@@ -571,33 +653,34 @@ function showDialog(text) {
 }
 $('#dialog-ok').addEventListener('click', () => { $('#dialog').hidden = true; });
 
-async function reply(attempt = 0) {
-  if (state.replying && attempt === 0) { state.replyTimer = setTimeout(reply, 1200); return; }
+async function reply(attempt = 0, cid = state.cur) {
+  if (state.replying && attempt === 0) { state.replyTimer = setTimeout(() => reply(0, cid), 1200); return; }
   state.replying = true;
-  const { avatar, ...settings } = state.settings;
+  const settings = omit(viewOf(cid), ['avatar']);
+  const room = roomOf(cid);
   try {
     // 한도 초과 중: 읽지 않은 채로 기록만 서버에 남깁니다. 한도가 풀리면 캐릭터가 먼저 연락합니다.
     if (inQuota()) {
-      await api('/api/chat', { settings, history: buildHistory() }).catch(() => {});
+      await api('/api/chat', { cid, settings, history: buildHistory(cid) }).catch(() => {});
       return;
     }
     if (attempt === 0) {
       await sleep(400);
       const now = Date.now();
-      for (const m of state.messages) if (m.role === 'user' && !m.read && !m.failed) { m.read = true; m.readAt = now; await putMsg(m); }
+      for (const m of room) if (m.role === 'user' && !m.read && !m.failed) { m.read = true; m.readAt = now; await putMsg(m); }
     }
-    state.typing = true; renderList(true);
+    state.typing = true; state.typingCid = cid; renderList(true);
     const t0 = Date.now();
-    const data = await api('/api/chat', { settings, history: buildHistory() });
+    const data = await api('/api/chat', { cid, settings, history: buildHistory(cid) });
     // 앱이 화면에 떠 있으면 "받았음"을 알려서 알림이 따로 오지 않게 합니다
     if (data.replyId && document.visibilityState === 'visible') api('/api/ack', { replyId: data.replyId }).catch(() => {});
 
     if (data.blocked) {
       // 차단: 이번에 보낸 메시지를 전송 실패로 표시하고, 이후 기록에서 뺍니다
       let lastAssistant = -1;
-      state.messages.forEach((m, i) => { if (m.role === 'assistant') lastAssistant = i; });
-      for (let i = lastAssistant + 1; i < state.messages.length; i++) {
-        const m = state.messages[i];
+      room.forEach((m, i) => { if (m.role === 'assistant') lastAssistant = i; });
+      for (let i = lastAssistant + 1; i < room.length; i++) {
+        const m = room[i];
         if (m.role === 'user') { m.failed = true; m.read = false; await putMsg(m); queueSync(m); }
       }
       state.typing = false; renderList();
@@ -617,16 +700,16 @@ async function reply(attempt = 0) {
         // 분당 한도: 잠깐 기다렸다가 다시 시도합니다 (입력 중 표시 유지)
         await sleep(Math.max(1000, data.until - Date.now()));
         state.replying = false;
-        return reply(attempt + 1);
+        return reply(attempt + 1, cid);
       }
       state.config.quotaUntil = data.until || (Date.now() + 3600e3);
       writeLS('cc.config', state.config);
       if (data.first !== false) {
-        const lines = (state.settings.away || '').split('\n').map((l) => l.trim()).filter(Boolean);
+        const lines = (settings.away || '').split('\n').map((l) => l.trim()).filter(Boolean);
         if (lines.length) {
           await sleep(1200);
           state.typing = false;
-          await addMessage({ role: 'assistant', text: lines[Math.floor(Math.random() * lines.length)], away: true });
+          await addMessage({ cid, role: 'assistant', text: lines[Math.floor(Math.random() * lines.length)], away: true });
         }
       }
       return;
@@ -640,10 +723,10 @@ async function reply(attempt = 0) {
       if (i > 0) { state.typing = true; renderList(); await sleep(Math.min(2200, 650 + bubbles[i].length * 45)); }
       state.typing = false;
       // 답장을 기다리는 동안 보낸 메시지가 있으면, 답장을 그 앞에 끼워 넣습니다 (그 메시지는 다음 답장에서 받음)
-      const sentDuring = state.messages.some((m) => m.role === 'user' && m.ts > t0);
-      if (ids[i] && state.messages.some((m) => m.id === ids[i])) continue; // 알림으로 먼저 받은 경우
-      await addMessage({ id: ids[i], role: 'assistant', text: bubbles[i], ts: sentDuring ? t0 + i + 1 : Date.now() });
-      if (sentDuring) state.messages.sort((x, y) => x.ts - y.ts);
+      const sentDuring = room.some((m) => m.role === 'user' && m.ts > t0);
+      if (ids[i] && room.some((m) => m.id === ids[i])) continue; // 알림으로 먼저 받은 경우
+      await addMessage({ id: ids[i], cid, role: 'assistant', text: bubbles[i], ts: sentDuring ? t0 + i + 1 : Date.now() });
+      if (sentDuring) room.sort((x, y) => x.ts - y.ts);
       renderList();
     }
   } catch (e) {
@@ -676,17 +759,21 @@ async function pullInboxNow() {
     if (real.some((x) => x.resume)) {
       state.config.quotaUntil = 0; writeLS('cc.config', state.config);
       const now = Date.now();
-      for (const m of state.messages) if (m.role === 'user' && !m.read && !m.failed) { m.read = true; m.readAt = now; await putMsg(m); }
+      for (const r of real.filter((x) => x.resume)) {
+        for (const m of roomOf(r.cid || 'c1')) if (m.role === 'user' && !m.read && !m.failed) { m.read = true; m.readAt = now; await putMsg(m); }
+      }
     }
     let added = 0;
     for (const it of real) {
+      const cid = it.cid || 'c1';
+      if (!charById(cid)) continue;
       if (it.call) { await incomingCall(it); continue; }
       const id = it.msgId || 'p' + it.id;
-      if (state.messages.some((m) => m.id === id)) continue;
-      await addMessage({ id, role: 'assistant', text: it.text, ts: it.ts, read: true });
-      added++;
+      if (roomOf(cid).some((m) => m.id === id)) continue;
+      await addMessage({ id, cid, role: 'assistant', text: it.text, ts: it.ts, read: true });
+      roomOf(cid).sort((a, b) => a.ts - b.ts);
+      if (cid === state.cur) added++;
     }
-    if (added) state.messages.sort((a, b) => a.ts - b.ts);
     if (added) renderList(true);
     if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
   } catch (e) { /* 조용히 무시 */ }
@@ -701,13 +788,18 @@ const ICON_MSG = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" st
 state.call = null;
 
 async function incomingCall(it) {
-  const id = 'c' + it.id;
-  if (state.messages.some((m) => m.id === id) || (state.call && state.call.id === it.id)) return;
-  if (Date.now() < it.until - 1500 && !state.call) { showIncoming(it); return; }
+  const id = 'c' + it.id, cid = it.cid || state.cur;
+  if (roomOf(cid).some((m) => m.id === id) || (state.call && state.call.id === it.id)) return;
+  if (Date.now() < it.until - 1500 && !state.call) {
+    // 전화 건 캐릭터의 방으로 옮긴 뒤 수신 화면
+    if (cid !== state.cur || state.view !== 'room') { $('#settings').hidden = true; openRoom(cid); }
+    showIncoming(Object.assign({}, it, { cid }));
+    return;
+  }
   // 이미 끝난 전화 → 부재중 기록
-  await addMessage({ id, role: 'assistant', text: '', call: 'missed', ts: it.ts, read: true });
-  state.messages.sort((a, b) => a.ts - b.ts);
-  renderList(true);
+  await addMessage({ id, cid, role: 'assistant', text: '', call: 'missed', ts: it.ts, read: true });
+  roomOf(cid).sort((a, b) => a.ts - b.ts);
+  if (cid === state.cur) renderList(true);
 }
 
 function callAvatar(size) {
@@ -718,7 +810,7 @@ function callAvatar(size) {
 
 function showIncoming(it) {
   const s = state.settings;
-  state.call = { id: it.id, ts: it.ts, manual: !!it.manual, phase: 'ring' };
+  state.call = { id: it.id, cid: it.cid || state.cur, ts: it.ts, manual: !!it.manual, phase: 'ring' };
   const el = $('#call');
   el.className = 'ring';
   el.innerHTML = `<div class="c-label">음성 통화</div>
@@ -763,23 +855,24 @@ async function finishCall(action) {
   state.call = null;
   $('#call').hidden = true; $('#call').innerHTML = '';
   const kind = action === 'end' ? 'done' : action === 'decline' ? 'declined' : 'missed';
-  await addMessage({ id: 'c' + c.id, role: 'assistant', text: '', call: kind, dur, ts: c.ts, read: true });
-  state.messages.sort((a, b) => a.ts - b.ts);
+  const cid = c.cid;
+  await addMessage({ id: 'c' + c.id, cid, role: 'assistant', text: '', call: kind, dur, ts: c.ts, read: true });
+  roomOf(cid).sort((a, b) => a.ts - b.ts);
   renderList(true);
   if (!state.config.server || !state.config.token) return;
-  const history = buildHistory().filter((m) => !(m.call && m.ts === c.ts));
-  const { avatar, ...settings } = state.settings;
+  const history = buildHistory(cid).filter((m) => !(m.call && m.ts === c.ts));
+  const settings = omit(viewOf(cid), ['avatar']);
   let data;
   try {
-    if (action !== 'missed' || c.manual) { state.typing = true; renderList(true); }
-    data = await api('/api/call', { callId: c.id, action, dur, settings, history, manual: c.manual });
+    if (action !== 'missed' || c.manual) { state.typing = true; state.typingCid = cid; renderList(true); }
+    data = await api('/api/call', { cid, callId: c.id, action, dur, settings, history, manual: c.manual });
   } catch (e) { data = {}; }
   const bubbles = data.bubbles || [], ids = (data.items || []).map((x) => x.msgId);
   for (let i = 0; i < bubbles.length; i++) {
-    state.typing = true; renderList(true);
+    state.typing = true; state.typingCid = cid; renderList(true);
     await sleep(i ? Math.min(2200, 650 + bubbles[i].length * 45) : 1400);
     state.typing = false;
-    await addMessage({ id: ids[i], role: 'assistant', text: bubbles[i], ts: Date.now(), read: true });
+    await addMessage({ id: ids[i], cid, role: 'assistant', text: bubbles[i], ts: Date.now(), read: true });
     renderList(true);
   }
   state.typing = false; renderList();
@@ -827,7 +920,11 @@ $('#file').addEventListener('change', async (e) => {
 $('#preview-remove').addEventListener('click', () => { state.pendingImage = null; $('#preview').hidden = true; updateSendBtn(); });
 document.addEventListener('click', (e) => {
   if (e.target.closest('[data-open-settings]')) openSettings();
-  if (e.target.id === 'retry') { state.error = false; reply(); }
+  if (e.target.id === 'retry') { state.error = false; reply(0, state.cur); }
+  if (e.target.closest('#btn-rooms')) openList();
+  const row = e.target.closest('[data-room]');
+  if (row) openRoom(row.dataset.room);
+  if (e.target.closest('[data-add-char]')) addChar();
 });
 
 // ------------------------------------------------------------------ settings
@@ -844,11 +941,17 @@ function openSettings() {
   $('#my-code').textContent = state.config.userId;
   $('#f-link').value = '';
   $('#f-hex').value = '';
+  paintRoomChip();
   paintDraft();
   setTab(state.setTab || 'char');
   $('#settings').hidden = false;
   $('#settings').scrollTop = 0;
   updateNotifyStatus();
+}
+function paintRoomChip() {
+  const d = state.draft || state.settings;
+  const bg = d.avatar ? `background-image:url('${d.avatar}')` : '';
+  $('#s-room').innerHTML = `<span class="s-room-av" style="${bg}">${d.avatar ? '' : esc((d.name || '?').slice(0, 1))}</span><span>${esc(d.name || '캐릭터')}</span>`;
 }
 function setTab(t) {
   state.setTab = t;
@@ -943,11 +1046,14 @@ $('#set-save').addEventListener('click', async () => {
   if (!d.name) d.name = '캐릭터';
   const wallImg = d._wallImage; delete d._wallImage;
   const assetFields = {};
-  if ((d.avatar || '') !== (state.settings.avatar || '')) assetFields.avatar = d.avatar || '';
+  if ((d.avatar || '') !== (state.settings.avatar || '')) assetFields.avatars = { [state.cur]: d.avatar || '' };
   if ((wallImg || null) !== (state.wallImage || null)) assetFields.wallImage = wallImg || '';
-  state.settings = d;
+  // 모든 방 공통 설정과 이 방(캐릭터) 설정을 나눠 저장
+  state.app = pick(d, APP_KEYS);
+  const idx = state.chars.findIndex((c) => c.id === state.cur);
+  state.chars[idx] = Object.assign(omit(d, APP_KEYS), { id: state.cur });
+  saveChars(); refreshView();
   state.search = null; state.searchHits = [];
-  writeLS('cc.settings', d);
   if (wallImg !== state.wallImage) { state.wallImage = wallImg; await putBlob('wallImage', wallImg); }
   state.config.server = $('#f-server').value.trim();
   state.config.token = $('#f-token').value.trim();
@@ -959,14 +1065,35 @@ $('#set-save').addEventListener('click', async () => {
   if (Object.keys(assetFields).length) uploadAssets(assetFields);
   toast('저장되었습니다.');
 });
-$('#btn-clear').addEventListener('click', async () => {
-  if (!confirm('대화 기록을 모두 지웁니다. 서버와 연결된 기기의 기록도 함께 지워지며, 되돌릴 수 없습니다.')) return;
-  await clearMsgs(); state.messages = []; syncQueue.clear(); renderList(true);
+async function clearRoom(cid) {
+  await delMsgs(roomOf(cid).map((m) => m.id));
+  state.rooms[cid] = [];
+  if (cid === state.cur) state.messages = state.rooms[cid];
   if (state.config.server && state.config.token) {
-    const r = await api('/api/clear-log', {}).catch(() => null);
-    if (r && r.clearedAt) { state.config.clearedAt = r.clearedAt; writeLS('cc.config', state.config); }
+    const r = await api('/api/clear-log', { cid }).catch(() => null);
+    if (r && r.cleared) { state.config.cleared = Object.assign({}, state.config.cleared, r.cleared); writeLS('cc.config', state.config); }
   }
+}
+$('#btn-clear').addEventListener('click', async () => {
+  if (!confirm(`${state.settings.name}와(과)의 대화 기록을 모두 지웁니다. 연결된 기기의 기록도 함께 지워지며, 되돌릴 수 없습니다.`)) return;
+  await clearRoom(state.cur); renderList(true);
   toast('대화 기록을 지웠습니다.');
+});
+$('#btn-del-char').addEventListener('click', async () => {
+  if (state.chars.length <= 1) { toast('캐릭터는 최소 한 명 있어야 합니다.'); return; }
+  const cid = state.cur, name = state.settings.name;
+  if (!confirm(`${name}을(를) 삭제합니다. 이 방의 설정과 대화 기록이 모두 지워지며, 되돌릴 수 없습니다.`)) return;
+  await clearRoom(cid);
+  delete state.rooms[cid];
+  state.chars = state.chars.filter((c) => c.id !== cid);
+  state.cur = state.chars[0].id;
+  state.messages = roomOf(state.cur);
+  saveChars(); refreshView();
+  syncSettings();
+  uploadAssets({ avatars: { [cid]: '' } });
+  $('#settings').hidden = true;
+  applyTheme(); openList();
+  toast(`${name}을(를) 삭제했습니다.`);
 });
 
 // ------------------------------------------------------------------ 기기 연결
@@ -991,8 +1118,11 @@ $('#btn-link').addEventListener('click', async () => {
   await flushSync();
   Object.assign(state.config, { userId: code, syncSince: 0, settingsTs: 0, assetsTs: 0, migrated: true, clearedAt: res.clearedAt || 0 });
   writeLS('cc.config', state.config); saveConfigForSW();
-  await clearMsgs(); state.messages = [];
+  await clearMsgs();
+  Object.keys(state.rooms).forEach((k) => { state.rooms[k] = []; });
+  state.messages = roomOf(state.cur);
   await syncNow();
+  state.messages = roomOf(state.cur);
   if (window.Notification && Notification.permission === 'granted') subscribePush(false).catch(() => {});
   openSettings();
   applyTheme(); render(true);
@@ -1056,7 +1186,7 @@ $('#btn-notify').addEventListener('click', () => {
   subscribePush(true).catch((e) => { updateNotifyStatus('알림 연결 실패: ' + e.message); toast('알림 연결 실패: ' + e.message, 4500); });
 });
 $('#btn-test').addEventListener('click', () => {
-  api('/api/test-push', {}).then((r) => toast(r.ok ? '테스트 알림을 보냈습니다. 앱을 닫고 기다려 보세요.' : '알림 전송 실패 (' + r.status + ')'))
+  api('/api/test-push', { cid: state.cur }).then((r) => toast(r.ok ? '테스트 알림을 보냈습니다. 앱을 닫고 기다려 보세요.' : '알림 전송 실패 (' + r.status + ')'))
     .catch((e) => toast(e.message));
 });
 $('#btn-call-now').addEventListener('click', async () => {
@@ -1064,7 +1194,7 @@ $('#btn-call-now').addEventListener('click', async () => {
   if (btn.disabled || state.call) return;
   btn.disabled = true;
   try {
-    const { item } = await api('/api/call-now', {});
+    const { item } = await api('/api/call-now', { cid: state.cur });
     $('#settings').hidden = true; applyTheme(); render(true);
     await sleep(1200);
     showIncoming(item);
@@ -1084,7 +1214,7 @@ $('#btn-proactive-now').addEventListener('click', async () => {
   };
   try {
     await syncSettings();
-    const r = await api('/api/proactive-now', {});
+    const r = await api('/api/proactive-now', { cid: state.cur });
     if (r.sent) {
       await pullInbox();
       $('#settings').hidden = true; applyTheme(); render(true);
@@ -1095,6 +1225,85 @@ $('#btn-proactive-now').addEventListener('click', async () => {
   } catch (e) { toast(e.message, 4000); }
   finally { btn.disabled = false; }
 });
+
+// ------------------------------------------------------------------ 대화 목록 (캐릭터 선택)
+function listTime(ts) {
+  if (dayKey(ts) === dayKey(Date.now())) return hhmm(ts);
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  if (dayKey(ts) === dayKey(y)) return '어제';
+  const d = new Date(ts); return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+}
+function previewOf(m) {
+  if (!m) return { t: '대화를 시작해 보세요.', cls: 'empty' };
+  if (m.call) return m.call === 'done' ? { t: '음성 통화 ' + fmtDur(m.dur) } : { t: m.call === 'missed' ? '부재중 전화' : '거절한 전화', cls: 'bad' };
+  if (m.image || (m.img && !m.text)) return { t: '사진' };
+  return { t: m.text || '' };
+}
+function roomAvatar(c, cls) {
+  const st = c.avatar ? `background-image:url('${c.avatar}')` : `background-image:linear-gradient(135deg,${tint(hexRgb(c.accent || '#2EA3E0'), 0.5)},${c.accent || '#2EA3E0'})`;
+  return `<span class="r-av ${cls || ''}" style="${st}">${c.avatar ? '' : esc((c.name || '?').slice(0, 1))}</span>`;
+}
+const PHONE_X = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PHONE}<path d="m15 3 5 5M20 3l-5 5"/></svg>`;
+function renderRooms() {
+  const kakao = state.app.theme === 'kakao';
+  const items = state.chars.map((c) => {
+    const room = roomOf(c.id), last = room[room.length - 1], n = unreadOf(c.id), pv = previewOf(last);
+    const acc = c.accent || '#2EA3E0';
+    const pvHtml = pv.cls === 'bad' ? `<span class="bad">${kakao ? '' : PHONE_X}${esc(pv.t)}</span>` : `<span class="${pv.cls || ''}">${esc(pv.t)}</span>`;
+    const label = `${c.name}${n ? ', 안 읽은 메시지 ' + n + '개' : ''}`;
+    if (kakao) {
+      return `<li><button type="button" class="r-row" data-room="${c.id}" aria-label="${esc(label)}">${roomAvatar(c, 'sq')}
+        <span class="r-mid"><b>${esc(c.name)}</b><span class="r-pv">${pvHtml}</span></span>
+        <span class="r-side"><time>${last ? listTime(last.ts) : ''}</time>${n ? `<i class="r-badge" style="background:${acc}">${n > 99 ? '99+' : n}</i>` : ''}</span></button></li>`;
+    }
+    return `<li><button type="button" class="r-row" data-room="${c.id}" aria-label="${esc(label)}"><i class="r-dot" style="${n ? 'background:' + acc : ''}"></i>${roomAvatar(c)}
+      <span class="r-mid"><span class="r-line"><b>${esc(c.name)}</b><time>${last ? listTime(last.ts) : ''}</time><svg width="7" height="12" viewBox="0 0 6 10" fill="none" stroke="#C4C4C7" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="m1 1 4 4-4 4"/></svg></span><span class="r-pv">${pvHtml}</span></span></button></li>`;
+  }).join('');
+  const left = MAX_CHARS - state.chars.length;
+  const plus = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+  const add = left > 0 ? `<button type="button" class="r-add" data-add-char><span class="r-add-ic">${plus}</span><span><b>캐릭터 추가</b><small>${left}명 더 추가할 수 있습니다</small></span></button>` : '';
+  const head = kakao
+    ? `<div class="r-head kk"><h1>채팅</h1>${left > 0 ? `<button type="button" class="icon-btn" data-add-char aria-label="캐릭터 추가"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M12 8v5M9.5 10.5h5"/></svg></button>` : ''}</div>`
+    : `<div class="r-head im"><span></span>${left > 0 ? `<button type="button" class="icon-btn" data-add-char aria-label="캐릭터 추가"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>` : ''}</div><h1 class="r-title">메시지</h1>`;
+  const el = $('#rooms');
+  el.className = kakao ? 'kk' : 'im';
+  el.innerHTML = `<div class="r-wrap">${head}<ul class="r-list">${items}</ul>${add}</div>`;
+}
+function openList() {
+  state.view = 'list';
+  if (state.search !== null) { state.search = null; state.searchHits = []; }
+  renderRooms();
+  $('#rooms').hidden = false;
+  $('#rooms').scrollTop = 0;
+}
+function openRoom(cid) {
+  if (!charById(cid)) return;
+  state.cur = cid;
+  state.view = 'room';
+  state.messages = roomOf(cid);
+  state.search = null; state.searchHits = []; state.error = false;
+  saveChars(); refreshView();
+  $('#rooms').hidden = true;
+  applyTheme(); render(true); updateSendBtn();
+  markSeen(cid).then(() => { if (!unreadOthers() && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {}); });
+}
+function addChar() {
+  if (state.chars.length >= MAX_CHARS) return;
+  const used = state.chars.map((c) => (c.accent || '').toUpperCase());
+  const id = 'c' + Date.now().toString(36);
+  const base = omit(DEFAULT_SETTINGS, APP_KEYS);
+  state.chars.push(Object.assign(base, {
+    id, name: '캐릭터', avatar: '',
+    accent: CHAR_COLORS.find((c) => !used.includes(c.toUpperCase())) || CHAR_COLORS[0],
+    proactive: false, callFreq: '끄기'   // 새 캐릭터는 선톡·전화 꺼진 채로 시작
+  }));
+  state.rooms[id] = [];
+  saveChars();
+  syncSettings();
+  openRoom(id);
+  state.setTab = 'char';
+  openSettings();
+}
 
 // ------------------------------------------------------------------ boot
 // ------------------------------------------------------------------ 키보드 대응 (iOS)
@@ -1138,22 +1347,36 @@ $('#btn-proactive-now').addEventListener('click', async () => {
   applyTheme();
   try {
     const seen = new Set();
-    state.messages = (await allMsgs()).sort((a, b) => a.ts - b.ts)
-      .filter((m) => (seen.has(m.id) ? false : seen.add(m.id))).slice(-400);
-  } catch (e) { state.messages = []; }
+    const all = (await allMsgs()).sort((a, b) => a.ts - b.ts).filter((m) => (seen.has(m.id) ? false : seen.add(m.id)));
+    for (const m of all) {
+      m.cid = m.cid || 'c1';
+      if (state.rooms[m.cid]) state.rooms[m.cid].push(m);
+    }
+    for (const k of Object.keys(state.rooms)) state.rooms[k] = state.rooms[k].slice(-400);
+  } catch (e) { /* 비어 있음 */ }
+  // 알림을 눌러 열었으면 그 캐릭터 방으로
+  const q = new URLSearchParams(location.search).get('room');
+  if (q && charById(q)) state.cur = q;
+  if (q) history.replaceState(null, '', location.pathname);
+  state.messages = roomOf(state.cur);
+  saveChars(); refreshView(); applyTheme();
+  markSeen(state.cur);
   render(true);
   updateSendBtn();
   if (isIOS() && !isStandalone() && !readLS('cc.hint', false)) $('#install-hint').hidden = false;
   $('#install-close').addEventListener('click', () => { $('#install-hint').hidden = true; writeLS('cc.hint', true); });
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
-    navigator.serviceWorker.addEventListener('message', (e) => { if (e.data === 'inbox') pullInbox(); });
+    navigator.serviceWorker.addEventListener('message', (e) => {
+      if (e.data === 'inbox') pullInbox();
+      if (e.data && e.data.type === 'open') pullInbox().then(() => { if (!state.call) { $('#settings').hidden = true; openRoom(e.data.cid); } });
+    });
   }
   saveConfigForSW();
   if (window.Notification && Notification.permission === 'granted') subscribePush(false).catch(() => {});
   syncThenPull();
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') syncThenPull();
+    if (document.visibilityState === 'visible') { syncThenPull(); if (state.view === 'room') markSeen(state.cur).then(() => renderTop()); }
     else flushSync();
   });
 })();

@@ -2,7 +2,7 @@
 //  서비스워커 · 오프라인 캐시 + 푸시 알림
 //  푸시는 내용 없이 오고, 여기서 서버의 /api/peek을 읽어 알림을 띄웁니다.
 // =====================================================================
-const CACHE = 'cc-app-v18';
+const CACHE = 'cc-app-v19';
 const ASSETS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -58,15 +58,16 @@ self.addEventListener('push', (event) => {
 
     const shown = await getShown();
     const fresh = items.filter((it) => !shown.includes(it.id));
-    const opts = { icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: './' } };
+    // 알림을 누르면 그 캐릭터 방으로 열림
+    const opts = (it) => ({ icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { cid: (it && it.cid) || '', url: it && it.cid ? './?room=' + it.cid : './' } });
     if (!fresh.length) {
       // 알림은 반드시 하나 띄워야 합니다 (iOS 규칙)
       const lastItem = items[items.length - 1];
-      await self.registration.showNotification(title, Object.assign({ body: lastItem ? lastItem.text : '메시지가 도착했습니다.', tag: 'cc-last' }, opts));
+      await self.registration.showNotification((lastItem && lastItem.title) || title, Object.assign({ body: lastItem ? lastItem.text : '메시지가 도착했습니다.', tag: 'cc-last' }, opts(lastItem)));
     } else {
-      // 말풍선마다 알림 하나씩 → 잠금화면에 쌓입니다
+      // 말풍선마다 알림 하나씩 → 잠금화면에 쌓입니다 (제목은 보낸 캐릭터 이름)
       for (const it of fresh) {
-        await self.registration.showNotification(title, Object.assign({ body: it.text, tag: 'cc-' + it.id, timestamp: it.ts }, opts));
+        await self.registration.showNotification(it.title || title, Object.assign({ body: it.text, tag: 'cc-' + it.id, timestamp: it.ts }, opts(it)));
       }
       await setShown(shown.concat(fresh.map((it) => it.id)));
     }
@@ -79,8 +80,9 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   event.waitUntil((async () => {
+    const d = event.notification.data || {};
     const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-    if (wins.length) { await wins[0].focus(); wins[0].postMessage('inbox'); return; }
-    await self.clients.openWindow('./');
+    if (wins.length) { await wins[0].focus(); wins[0].postMessage(d.cid ? { type: 'open', cid: d.cid } : 'inbox'); return; }
+    await self.clients.openWindow(d.url || './');
   })());
 });
