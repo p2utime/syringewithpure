@@ -563,6 +563,8 @@ async function syncNow() {
       c.migrated = true; writeLS('cc.config', c);
       await syncSettings();
     }
+    // 번역 기능 업데이트: 이전 버전에서 이미 받아 둔 메시지의 번역을 받으려고 기록을 한 번 처음부터 다시 맞춤
+    if (!c.trSynced) { c.syncSince = 0; c.trSynced = true; }
     const res = await api('/api/sync', { since: c.syncSince || 0, settingsTs: c.settingsTs || 0 });
     let changed = false;
     if ((res.clearedAt || 0) > (c.clearedAt || 0)) {
