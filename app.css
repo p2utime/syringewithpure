@@ -399,7 +399,7 @@ body:not(.set-kakao) .kakao-only{display:none}
 /* 말풍선 장식 PNG (카카오톡 테마) */
 .theme-kakao .bubble.has-deco{position:relative;overflow:visible}
 .theme-kakao .b-deco{position:absolute;right:calc(var(--dw) * -0.4);bottom:calc(100% - 9px);width:var(--dw);height:auto;max-width:none;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;filter:drop-shadow(0 2px 4px rgba(16,32,48,.12));z-index:2}
-.theme-kakao .out .bubble.has-deco{margin-right:calc(var(--dw) * 0.4)}
+.theme-kakao .out .bubble.has-deco,.theme-kakao .out.deco-shift .bubble{margin-right:calc(var(--dw-pc, var(--dw)) * 0.4)}
 .s-decos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .s-deco{display:flex;flex-direction:column;align-items:center;gap:7px}
 .s-deco-box{width:100%;aspect-ratio:4/3;border:1.5px dashed #C9D1DA;border-radius:14px;background:#F4F6F9;color:#8A94A0;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;overflow:hidden}
