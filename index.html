@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- ■ Syringe ■ -->
 <html lang="ko">
 <head>
 <meta charset="utf-8">
@@ -86,6 +87,15 @@
       <label class="s-lbl s-gap" for="f-examples">예시 대사</label>
       <textarea id="f-examples" class="s-in" rows="4" placeholder="캐릭터의 말투에 맞는 예시 대사를 한 줄에 하나씩"></textarea>
     </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3Z"/></svg></span><h2>외국어 캐릭터</h2></div>
+      <div class="s-toggle"><div><div class="s-t">번역 같이 보기</div><div class="s-d">캐릭터는 고른 언어로 말하고, 말풍선 아래에 한국어 번역이 붙습니다. 한국어로 보낸 내 말도 그 언어로 바뀝니다.</div></div><button type="button" role="switch" class="switch" id="f-bilingual" aria-label="번역 같이 보기"></button></div>
+      <div id="lang-box">
+        <div class="s-line"></div>
+        <div class="s-lbl">원문 언어</div>
+        <div class="s-chips" id="f-lang-chips" role="radiogroup" aria-label="원문 언어"><button type="button" role="radio" data-v="영어">영어</button><button type="button" role="radio" data-v="일본어">일본어</button><button type="button" role="radio" data-v="중국어">중국어</button></div>
+        <input id="f-lang" class="s-in s-gap" autocomplete="off" placeholder="직접 입력 (예: 프랑스어, 스페인어)" aria-label="원문 언어 직접 입력">
+      </div>
+    </section>
     <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.5a6 6 0 0 1 11 0"/></svg></span><h2>내 프로필</h2><span class="s-desc">Persona</span></div>
       <textarea id="f-me" class="s-in" rows="4" aria-label="내 프로필" placeholder="예: 나이, 직업, 성격, 캐릭터가 나를 부르는 호칭 등"></textarea>
     </section>
@@ -140,20 +150,21 @@
       </div>
       <p class="s-hint">색상 코드를 직접 입력하거나 선택 가능합니다.</p>
     </section>
+    <section class="s-card kakao-only"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></span><h2>카카오톡 배경</h2><span class="s-desc">이 방에만 적용</span></div>
+      <div class="s-walls" id="f-wall"></div>
+      <input type="file" id="wall-file" accept="image/*" hidden>
+    </section>
+    <p class="s-hint s-center imessage-only">카카오톡 테마를 고르면 배경화면을 설정할 수 있습니다.</p>
     <div class="s-sect">모든 방 공통</div>
     <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h5M11 13h5M8 17h4"/></svg></span><h2>채팅 화면</h2></div>
       <div class="s-themes" id="f-theme">
         <button type="button" data-v="imessage"><span class="s-mini im"><i class="ck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></i><b class="l" style="width:58%"></b><b class="r" style="width:48%"></b><b class="l" style="width:40%"></b></span><span class="s-mini-t">아이메시지</span></button>
         <button type="button" data-v="kakao"><span class="s-mini kk"><i class="ck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></i><span class="kk-row"><em></em><b class="l" style="width:62%"></b></span><b class="r" style="width:46%"></b><b class="r" style="width:30%"></b></span><span class="s-mini-t">카카오톡</span></button>
       </div>
-    </section>
-    <section class="s-card kakao-only"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></span><h2>카카오톡 배경</h2><span class="s-desc">카카오톡 테마 전용</span></div>
-      <div class="s-walls" id="f-wall"></div>
-      <input type="file" id="wall-file" accept="image/*" hidden>
-      <div class="s-line"></div>
+      <div class="kakao-only"><div class="s-line"></div>
       <div class="s-toggle"><div><div class="s-t">말풍선 하프톤</div><div class="s-d">말풍선에 잔잔한 점 무늬를 넣음</div></div><button type="button" role="switch" class="switch" id="f-halftone" aria-label="말풍선 하프톤"></button></div>
+      </div>
     </section>
-    <p class="s-hint s-center imessage-only">카카오톡 테마를 고르면 배경화면을 설정할 수 있습니다.</p>
   </div>
 
   <div class="s-panel" data-panel="link" role="tabpanel" hidden>

@@ -437,3 +437,8 @@ body:not(.set-kakao) .kakao-only{display:none}
 .s-mem-foot{display:flex;align-items:flex-start;gap:10px;margin-top:2px}
 .s-mem-foot .s-hint{flex:1}
 .s-mem-foot .s-textbtn{margin-top:4px;white-space:nowrap}
+/* 외국어 캐릭터: 원문 + 한국어 번역 */
+.bubble.has-tr .b-org{display:block}
+.bubble.has-tr .b-tr{display:block;margin-top:3px;font-size:.8em;line-height:1.35;opacity:.68}
+.theme-kakao .out .bubble.has-tr .b-tr,.theme-imessage .out .bubble.has-tr .b-tr{opacity:.8}
+#lang-box[hidden]{display:none}
