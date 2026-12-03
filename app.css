@@ -103,7 +103,7 @@ body.kb-open::after{content:'';position:fixed;left:0;right:0;top:calc(var(--app-
    테마 E · 카카오톡 (클리닉 블루)
    ================================================================ */
 .theme-kakao{color:#1B2128;letter-spacing:-0.025em}
-.theme-kakao #top{background:linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,.82) 45%,rgba(255,255,255,0) 100%)}
+.theme-kakao #top{background:linear-gradient(180deg,#FFFFFF 0%,rgba(255,255,255,.97) 55%,rgba(255,255,255,.7) 78%,rgba(255,255,255,0) 100%);padding-bottom:12px}
 .theme-kakao .top-in{display:flex;align-items:center;gap:0;padding:2px 4px 6px}
 .theme-kakao .top-in .deco{width:40px}
 .theme-kakao .top-in .icon-btn{color:#1B2128}
@@ -398,8 +398,13 @@ body:not(.set-kakao) .kakao-only{display:none}
 
 /* 말풍선 장식 PNG (카카오톡 테마) */
 .theme-kakao .bubble.has-deco{position:relative;overflow:visible}
-.theme-kakao .b-deco{position:absolute;right:calc(var(--dw) * -0.4);bottom:calc(100% - 9px);width:var(--dw);height:auto;max-width:none;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;filter:drop-shadow(0 2px 4px rgba(16,32,48,.12));z-index:2}
-.theme-kakao .out .bubble.has-deco,.theme-kakao .out.deco-shift .bubble{margin-right:calc(var(--dw-pc, var(--dw)) * 0.4)}
+.theme-kakao .b-deco{position:absolute;right:calc(var(--dw) * -0.28);bottom:calc(100% - var(--dw) * 0.3);width:var(--dw);height:auto;max-width:none;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;filter:drop-shadow(0 2px 4px rgba(16,32,48,.12));z-index:2}
+.theme-kakao .out .bubble.has-deco,.theme-kakao .out.deco-shift .bubble{margin-right:calc(var(--dw-pc, var(--dw)) * 0.28)}
+.theme-kakao .in .b-deco{right:auto;left:calc(var(--dw) * -0.28)}
+.theme-kakao .in.deco-in .nm{left:calc(43px + var(--dwn) * 0.78)}
+/* 스크롤할 때 위쪽이 뚝 끊기지 않게: 헤더를 대화 위에 띄우고 대화가 그 밑으로 흐르게 함 */
+.theme-kakao #top{position:absolute;top:0;left:0;right:0;z-index:5}
+.theme-kakao #list{padding-top:calc(var(--top-h, 60px) + 6px)}
 .s-decos{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .s-deco{display:flex;flex-direction:column;align-items:center;gap:7px}
 .s-deco-box{width:100%;aspect-ratio:4/3;border:1.5px dashed #C9D1DA;border-radius:14px;background:#F4F6F9;color:#8A94A0;display:flex;align-items:center;justify-content:center;padding:8px;box-sizing:border-box;overflow:hidden}

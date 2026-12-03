@@ -30,7 +30,7 @@ const DEFAULT_SETTINGS = {
 const SWATCHES = ['#2EA3E0', '#1677BA', '#FF8FAB', '#8E7CFF', '#2E2C29'];
 const APP_KEYS = ['theme', 'wall', 'halftone'];          // 모든 방 공통 설정
 const BIG_KEYS = ['avatar', 'decoNpc', 'decoPc'];        // 이미지: 설정 동기화 대신 assets로 주고받음
-const DECO_W = { '작게': 32, '보통': 42, '크게': 54 };
+const DECO_W = { '작게': 26, '보통': 34, '크게': 44 };
 const MAX_CHARS = 3;
 const CHAR_COLORS = ['#2EA3E0', '#8E7CFF', '#FF8FAB', '#1677BA', '#2E2C29'];
 const WALLS = ['기본', '도트', '스카이', '하프톤 스카이', '별 하프톤'];
@@ -388,12 +388,12 @@ function callChip(m, kakao) {
   return `<div class="call-chip${bad ? ' bad' : ''}"><span class="ci">${icon}</span>${label}</div>`;
 }
 
-// 말풍선 장식 PNG (카카오톡 테마): 이어 보낸 말풍선 중 첫 번째의 오른쪽 위에 붙음
+// 말풍선 장식 PNG (카카오톡 테마): 이어 보낸 말풍선 중 첫 번째에 붙음 (캐릭터: 왼쪽 위, 나: 오른쪽 위)
 function decoFor(dir) {
   const s = state.settings;
   const src = dir === 'in' ? s.decoNpc : s.decoPc;
   if (!src) return null;
-  const w = DECO_W[s.decoSize] || 42;
+  const w = DECO_W[s.decoSize] || 34;
   const r = Math.min(2, Math.max(0.3, (dir === 'in' ? s.decoNpcR : s.decoPcR) || 1));
   return { src, w, h: Math.round(w * r) };
 }
@@ -401,11 +401,15 @@ function textBubble(m, hit, deco) {
   if (!deco || !m.text) return `<div class="bubble${hit}">${esc(m.text)}</div>`;
   return `<div class="bubble has-deco${hit}" style="--dw:${deco.w}px"><span>${esc(m.text)}</span><img class="b-deco" src="${deco.src}" alt="" aria-hidden="true" draggable="false"></div>`;
 }
-// 장식이 위로 튀어나온 만큼 윗줄과 간격 벌림 (캐릭터 첫 말풍선은 이름 자리 20px가 이미 비어 있음)
+// 장식이 위로 튀어나온 만큼 윗줄과 간격 벌림 (말풍선에 30%쯤 걸침, 캐릭터 첫 말풍선은 이름 자리 20px가 이미 비어 있음)
 function decoGap(m, dir, first) {
   if (!first || !m.text || m.call || m.image || state.settings.theme !== 'kakao') return '';
   const d = decoFor(dir);
-  return d ? ` style="margin-top:${Math.max(12, d.h - 8 - (dir === 'in' ? 20 : 0))}px"` : '';
+  if (!d) return '';
+  const rise = Math.round(d.h - d.w * 0.3);
+  return dir === 'in'
+    ? ` style="margin-top:${Math.max(12, rise - 16)}px;--dwn:${d.w}px"`
+    : ` style="margin-top:${Math.max(12, rise + 2)}px"`;
 }
 
 function sameGroup(a, b) { return a && b && a.role === b.role && Math.abs(b.ts - a.ts) < 2 * 60e3 && dayKey(a.ts) === dayKey(b.ts); }
@@ -431,7 +435,8 @@ function renderList(forceBottom) {
     const first = !sameGroup(prev, m), last = !sameGroup(m, next);
     const dir = m.role === 'user' ? 'out' : 'in';
     if (first) shiftGroup = !!(pcDeco && dir === 'out' && m.text && !m.call && !m.image);
-    const cls = `msg ${dir}${first ? ' first gap' : ''}${last ? ' last' : ''}${m.failed ? ' failed' : ''}${shiftGroup && dir === 'out' ? ' deco-shift' : ''}`;
+    const npcDeco = kakao && first && dir === 'in' && m.text && !m.call && !m.image && decoFor('in');
+    const cls = `msg ${dir}${first ? ' first gap' : ''}${last ? ' last' : ''}${m.failed ? ' failed' : ''}${shiftGroup && dir === 'out' ? ' deco-shift' : ''}${npcDeco ? ' deco-in' : ''}`;
     const failTag = m.failed ? '<span class="failed-tag">전송 실패</span>' : '';
     const hit = state.searchHits.includes(m.id) ? ' hit' : '';
     const bubble = m.call ? callChip(m, kakao)
@@ -1404,6 +1409,9 @@ function addChar() {
   window.addEventListener('orientationchange', () => { fullH = 0; setTimeout(fit, 300); });
   fit();
 })();
+
+// 카카오톡 테마: 대화 목록이 반투명 헤더 밑으로 흘러가게, 헤더 높이를 변수로 둠
+if (window.ResizeObserver) new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', $('#top').offsetHeight + 'px')).observe($('#top'));
 
 (async function boot() {
   try { state.wallImage = await getBlob('wallImage'); } catch (e) { /* 없음 */ }
