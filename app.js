@@ -426,7 +426,10 @@ function renderList(forceBottom) {
   // 내 말풍선 장식: 장식이 붙은 묶음은 말풍선 전부를 같은 만큼 왼쪽으로 밀어 오른쪽 끝을 맞춤
   const pcDeco = kakao ? decoFor('out') : null;
   if (pcDeco) list.style.setProperty('--dw-pc', pcDeco.w + 'px');
-  let shiftGroup = false;
+  // 캐릭터 말풍선 장식: 왼쪽으로 튀어나온 만큼 그 묶음 말풍선을 오른쪽으로 밈
+  const npcD = kakao ? decoFor('in') : null;
+  if (npcD) list.style.setProperty('--dw-npc', npcD.w + 'px');
+  let shiftGroup = false, shiftIn = false;
   ms.forEach((m, i) => {
     const prev = ms[i - 1], next = ms[i + 1];
     if (!prev || dayKey(prev.ts) !== dayKey(m.ts) || (!kakao && m.ts - prev.ts > 60 * 60e3)) {
@@ -436,8 +439,9 @@ function renderList(forceBottom) {
     const first = !sameGroup(prev, m), last = !sameGroup(m, next);
     const dir = m.role === 'user' ? 'out' : 'in';
     if (first) shiftGroup = !!(pcDeco && dir === 'out' && m.text && !m.call && !m.image);
+    if (first) shiftIn = !!(npcD && dir === 'in' && m.text && !m.call && !m.image);
     const npcDeco = kakao && first && dir === 'in' && m.text && !m.call && !m.image && decoFor('in');
-    const cls = `msg ${dir}${first ? ' first gap' : ''}${last ? ' last' : ''}${m.failed ? ' failed' : ''}${shiftGroup && dir === 'out' ? ' deco-shift' : ''}${npcDeco ? ' deco-in' : ''}`;
+    const cls = `msg ${dir}${first ? ' first gap' : ''}${last ? ' last' : ''}${m.failed ? ' failed' : ''}${shiftGroup && dir === 'out' ? ' deco-shift' : ''}${npcDeco ? ' deco-in' : ''}${shiftIn && dir === 'in' ? ' deco-shift-in' : ''}`;
     const failTag = m.failed ? '<span class="failed-tag">전송 실패</span>' : '';
     const hit = state.searchHits.includes(m.id) ? ' hit' : '';
     const bubble = m.call ? callChip(m, kakao)
