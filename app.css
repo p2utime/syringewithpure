@@ -1,3 +1,4 @@
+/* ■ Syringe ■ */
 /* ================================================================
    AI 캐릭터 메신저 · 스타일
    테마: body.theme-imessage / body.theme-kakao
@@ -402,7 +403,7 @@ body:not(.set-kakao) .kakao-only{display:none}
 .theme-kakao .b-deco{position:absolute;right:calc(var(--dw) * -0.28);bottom:calc(100% - var(--dw) * 0.3);width:var(--dw);height:auto;max-width:none;pointer-events:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none;filter:drop-shadow(0 2px 4px rgba(16,32,48,.12));z-index:2}
 .theme-kakao .out .bubble.has-deco,.theme-kakao .out.deco-shift .bubble{margin-right:calc(var(--dw-pc, var(--dw)) * 0.28)}
 .theme-kakao .in .b-deco{right:auto;left:calc(var(--dw) * -0.45)}
-.theme-kakao .in.deco-shift-in .bubble{margin-left:calc(var(--dw-npc) * 0.45)}
+.theme-kakao .in.deco-shift-in .bubble,.theme-kakao .in.deco-shift-in .typing-wrap{margin-left:calc(var(--dw-npc) * 0.45)}
 /* 스크롤할 때 위쪽이 뚝 끊기지 않게: 헤더를 대화 위에 띄우고 대화가 그 밑으로 흐르게 함 */
 .theme-kakao #top{position:absolute;top:0;left:0;right:0;z-index:5}
 .theme-kakao #list{padding-top:calc(var(--top-h, 60px) + 6px)}

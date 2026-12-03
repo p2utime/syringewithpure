@@ -1,3 +1,4 @@
+/* ■ Syringe ■ */
 /* =====================================================================
    AI 캐릭터 메신저 · 앱 본체
    - 서버 주소와 토큰을 여기 적어두면 설정 화면에서 입력하지 않아도 됩니다.
@@ -467,7 +468,8 @@ function renderList(forceBottom) {
     const prev = ms[ms.length - 1];
     if (kakao) {
       const first = !(prev && prev.role === 'assistant' && Date.now() - prev.ts < 2 * 60e3);
-      html += `<div class="msg in${first ? ' first gap' : ''}">${first ? avatarHtml() + `<span class="nm">${esc(s.name)}</span>` : ''}<div class="typing-wrap" aria-label="입력 중">${dots}</div></div>`;
+      const tShift = npcD && (first || shiftIn) ? ' deco-shift-in' : '';
+      html += `<div class="msg in${first ? ' first gap' : ''}${tShift}">${first ? avatarHtml() + `<span class="nm">${esc(s.name)}</span>` : ''}<div class="typing-wrap" aria-label="입력 중">${dots}</div></div>`;
     } else {
       html += `<div class="typing-wrap" aria-label="입력 중">${dots}</div>`;
     }
