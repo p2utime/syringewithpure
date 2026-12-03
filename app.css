@@ -418,6 +418,7 @@ body:not(.set-kakao) .kakao-only{display:none}
 #list .msg .bubble,#list .msg .call-chip{transition:transform .15s,box-shadow .15s}
 #list .msg.picked .bubble,#list .msg.picked .call-chip{transform:scale(.97);box-shadow:0 0 0 3px rgba(var(--accent-rgb),.35),0 6px 18px rgba(0,0,0,.12)!important}
 #msg-menu{position:fixed;inset:0;z-index:30;background:rgba(10,16,24,.12)}
+#msg-menu,#msg-menu *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 #msg-menu[hidden]{display:none}
 .mm-pop{position:fixed;display:flex;align-items:stretch;border-radius:13px;background:rgba(44,44,46,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 8px 24px rgba(0,0,0,.22);animation:mmPop .15s ease-out}
 @keyframes mmPop{from{transform:scale(.92);opacity:0}to{transform:none;opacity:1}}

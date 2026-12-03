@@ -1375,6 +1375,7 @@ function openMsgMenu(id) {
   const m = roomOf(state.cur).find((x) => x.id === id);
   if (!m) return;
   state.menuMsg = m;
+  window.getSelection && window.getSelection().removeAllRanges();
   const canRegen = m.role === 'assistant' && !m.call && lastReplyGroup(state.cur).includes(m) && !state.replying;
   $('#mm-copy').hidden = !m.text;
   $('#mm-regen').hidden = !canRegen;
@@ -1416,6 +1417,7 @@ async function deleteMsg(m) {
 $('#msg-menu').addEventListener('click', async (e) => {
   const b = e.target.closest('[data-act]');
   if (!b && e.target.closest('.mm-pop')) return;
+  if (Date.now() - (state.menuAt || 0) < 450) return;   // 방금 뜬 메뉴는 잠깐 눌러도 반응 안 함
   const m = state.menuMsg, act = b && b.dataset.act;
   closeMsgMenu();
   if (!m || !act || act === 'cancel') return;
@@ -1433,17 +1435,22 @@ $('#msg-menu').addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#msg-menu').hidden) closeMsgMenu(); });
 (function longPress() {
   const list = $('#list');
-  let t = null, sx = 0, sy = 0;
+  let t = null, sx = 0, sy = 0, fired = false;
   const target = (e) => { const row = e.target.closest('.msg[data-id]'); return row && e.target.closest('.bubble, .call-chip') ? row : null; };
   list.addEventListener('touchstart', (e) => {
+    fired = false;
     const row = target(e); if (!row) return;
     sx = e.touches[0].clientX; sy = e.touches[0].clientY;
-    clearTimeout(t); t = setTimeout(() => { t = null; openMsgMenu(row.dataset.id); }, 480);
+    clearTimeout(t); t = setTimeout(() => { t = null; fired = true; state.menuAt = Date.now(); openMsgMenu(row.dataset.id); }, 480);
   }, { passive: true });
   list.addEventListener('touchmove', (e) => { if (t && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) { clearTimeout(t); t = null; } }, { passive: true });
-  ['touchend', 'touchcancel', 'scroll'].forEach((ev) => list.addEventListener(ev, () => { clearTimeout(t); t = null; }, { passive: true }));
+  // 메뉴가 뜬 뒤 손을 떼는 동작은 무시 (그 자리 버튼이 눌리거나 글자가 선택되지 않게)
+  const end = (e) => { clearTimeout(t); t = null; if (fired) { fired = false; if (e.cancelable) e.preventDefault(); } };
+  list.addEventListener('touchend', end, { passive: false });
+  $('#msg-menu').addEventListener('touchend', end, { passive: false });
+  ['touchcancel', 'scroll'].forEach((ev) => list.addEventListener(ev, () => { clearTimeout(t); t = null; }, { passive: true }));
   // 컴퓨터: 오른쪽 클릭
-  list.addEventListener('contextmenu', (e) => { const row = target(e); if (row) { e.preventDefault(); openMsgMenu(row.dataset.id); } });
+  list.addEventListener('contextmenu', (e) => { const row = target(e); if (row) { e.preventDefault(); if (!fired) state.menuAt = 0; openMsgMenu(row.dataset.id); } });
 })();
 
 // ------------------------------------------------------------------ 대화 목록 (캐릭터 선택)
