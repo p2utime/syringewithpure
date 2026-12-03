@@ -47,107 +47,127 @@
   </footer>
 </div>
 
-<section id="settings" hidden aria-label="캐릭터 설정">
-  <div class="set-top">
-    <button type="button" id="set-cancel" class="link-btn">취소</button>
-    <h1>캐릭터 설정</h1>
-    <button type="button" id="set-save" class="link-btn strong">저장</button>
+<section id="settings" hidden aria-label="설정">
+  <div class="s-wrap">
+  <div class="s-top">
+    <button type="button" id="set-cancel" class="s-close" aria-label="닫기"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+    <button type="button" id="set-save" class="s-save">저장</button>
   </div>
-  <div class="set-body">
-    <div class="avatar-edit">
-      <div id="set-avatar" class="avatar big"></div>
-      <button type="button" id="set-avatar-btn" class="pill-btn">사진 변경</button>
-      <input type="file" id="set-avatar-file" accept="image/*" hidden>
-    </div>
+  <h1 class="s-title">설정</h1>
+  <div class="s-tabs" role="tablist" aria-label="설정 분류">
+    <button type="button" role="tab" data-tab="char" aria-selected="true">캐릭터</button>
+    <button type="button" role="tab" data-tab="talk" aria-selected="false">대화</button>
+    <button type="button" role="tab" data-tab="look" aria-selected="false">꾸미기</button>
+    <button type="button" role="tab" data-tab="link" aria-selected="false">연결</button>
+  </div>
 
-    <div class="group-title">기본 정보</div>
-    <div class="group">
-      <label class="row"><span>이름</span><input id="f-name" autocomplete="off"></label>
-      <label class="row"><span>알림 표시 이름</span><input id="f-notifyName" autocomplete="off"></label>
-    </div>
-
-    <div class="group-title">캐릭터</div>
-    <div class="group">
-      <label class="block"><span>캐릭터 프로필</span><textarea id="f-profile" rows="6" placeholder="예: 직업, 나이, 나와의 관계, 성격, 말버릇이 생긴 이유 등"></textarea>
-        <small>관계, 성격, 외모, 직업, 과거사 등 자유 서술</small></label>
-    </div>
-
-    <div class="group-title">말투</div>
-    <div class="group">
-      <label class="block"><span>말투 설명</span><textarea id="f-tone" rows="4" placeholder="예: 기본은 반말, 진지해지면 존댓말로 바뀜. 이모티콘은 거의 안 씀"></textarea>
-        <small>반말·존댓말·반존대, 호칭, 말버릇 등 자유 서술</small></label>
-      <label class="block"><span>예시 대사</span><textarea id="f-examples" rows="4" placeholder="캐릭터가 실제로 할 법한 대사를 한 줄에 하나씩"></textarea>
-        <small>줄마다 대사 하나 · 말투 학습용</small></label>
-    </div>
-
-    <div class="group-title">나</div>
-    <div class="group">
-      <label class="block"><span>내 프로필</span><textarea id="f-me" rows="4" placeholder="예: 나이, 직업, 성격, 캐릭터가 나를 부르는 호칭 등"></textarea>
-        <small>캐릭터가 알고 있어야 할 나에 대한 정보</small></label>
-    </div>
-
-    <div class="group-title">기타</div>
-    <div class="group">
-      <label class="block"><span>기타 설정</span><textarea id="f-extra" rows="5" placeholder="예: 세계관, 지켜야 할 규칙, 기억해둘 일"></textarea>
-        <small>세계관, 지켜야 할 규칙, 기억해둘 일 등 자유 서술</small></label>
-    </div>
-
-    <div class="group-title">메시지</div>
-    <div class="group">
-      <div class="row"><span>말풍선 나눠 보내기</span><button type="button" role="switch" class="switch" id="f-split" aria-label="말풍선 나눠 보내기"></button></div>
-      <div class="row"><span>선톡 보내기</span><button type="button" role="switch" class="switch" id="f-proactive" aria-label="선톡 보내기"></button></div>
-      <label class="block"><span>부재중 멘트</span><textarea id="f-away" rows="3"></textarea>
-        <small>답장 한도를 다 썼을 때 캐릭터가 대신 보내는 말 · 줄마다 하나, 그중 하나를 랜덤으로 보냄 · 한도가 풀리면 캐릭터가 먼저 다시 연락함</small></label>
-      <label class="row"><span>선톡 빈도</span>
-        <select id="f-proactiveFreq">
-          <option>하루 1회</option><option>하루 2~3회</option><option>하루 4~5회</option>
-        </select></label>
-    </div>
-
-    <div class="group-title">테마</div>
-    <div class="group">
-      <div class="block"><span>채팅 화면</span>
-        <div class="seg" id="f-theme">
-          <button type="button" data-v="imessage">아이메시지</button>
-          <button type="button" data-v="kakao">카카오톡</button>
-        </div>
+  <div class="s-panel" data-panel="char" role="tabpanel">
+    <section class="s-card s-profile">
+      <div class="s-av-wrap">
+        <button type="button" id="set-avatar" class="avatar s-av" aria-label="프로필 사진 바꾸기"></button>
+        <button type="button" id="set-avatar-btn" class="s-cam" aria-label="프로필 사진 바꾸기"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4V8Z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+        <input type="file" id="set-avatar-file" accept="image/*" hidden>
       </div>
-      <div class="block kakao-only"><span>배경화면</span>
-        <div class="walls" id="f-wall"></div>
-        <input type="file" id="wall-file" accept="image/*" hidden>
+      <div class="s-grow">
+        <label class="s-lbl" for="f-name">이름</label>
+        <input id="f-name" class="s-in s-name" autocomplete="off">
+        <label class="s-sub" for="f-notifyName"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>알림 표시 이름</span><input id="f-notifyName" autocomplete="off" placeholder="캐릭터 이름과 같게"></label>
       </div>
-      <div class="row kakao-only"><span>말풍선 하프톤</span><button type="button" role="switch" class="switch" id="f-halftone" aria-label="말풍선 하프톤"></button></div>
-      <div class="row"><span>포인트 컬러</span><div class="swatches" id="f-accent"></div></div>
-    </div>
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h7a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4V4Z"/><path d="M20 4h-4a2 2 0 0 0-2 2"/><path d="M20 4v14h-6"/></svg></span><h2>캐릭터 프로필</h2></div>
+      <textarea id="f-profile" class="s-in" rows="5" aria-label="캐릭터 프로필" placeholder="예: 직업, 나이, 나와의 관계, 성격 등"></textarea>
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M8 9h8M8 12h5"/></svg></span><h2>말투</h2></div>
+      <label class="s-lbl" for="f-tone">말투 설명</label>
+      <textarea id="f-tone" class="s-in" rows="3" placeholder="예: 기본 반말, 진지해지면 존댓말로 바뀜. 이모티콘은 거의 안 씀"></textarea>
+      <label class="s-lbl s-gap" for="f-examples">예시 대사</label>
+      <textarea id="f-examples" class="s-in" rows="4" placeholder="캐릭터의 말투에 맞는 예시 대사를 한 줄에 하나씩"></textarea>
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="10" r="3"/><path d="M6.5 18.5a6 6 0 0 1 11 0"/></svg></span><h2>내 프로필</h2><span class="s-desc">Persona</span></div>
+      <textarea id="f-me" class="s-in" rows="4" aria-label="내 프로필" placeholder="예: 나이, 직업, 성격, 캐릭터가 나를 부르는 호칭 등"></textarea>
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Z"/></svg></span><h2>기타 설정</h2></div>
+      <textarea id="f-extra" class="s-in" rows="4" aria-label="기타 설정" placeholder="예: 세계관, 지켜야 할 규칙, 서사 등"></textarea>
+    </section>
+  </div>
 
-    <div class="group-title">알림</div>
-    <div class="group">
-      <div class="row"><span>알림</span><button type="button" class="pill-btn" id="btn-notify">알림 켜기</button></div>
-      <div class="row"><span>테스트</span><button type="button" class="pill-btn" id="btn-test">테스트 알림</button></div>
-      <div class="row"><span>선톡 지금 받기</span><button type="button" class="pill-btn" id="btn-proactive-now">보내기</button></div>
-      <p class="note" id="notify-status"></p>
-    </div>
+  <div class="s-panel" data-panel="talk" role="tabpanel" hidden>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2H8l-4 3V6Z"/><path d="M19 9a2 2 0 0 1 2 2v8l-3-2h-6a2 2 0 0 1-2-2"/></svg></span><h2>답장</h2></div>
+      <div class="s-toggle"><div><div class="s-t">말풍선 나눠 보내기</div><div class="s-d">긴 답장을 카톡처럼 여러 말풍선으로 나눠서 보냅니다.</div></div><button type="button" role="switch" class="switch" id="f-split" aria-label="말풍선 나눠 보내기"></button></div>
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7-7-1Z"/></svg></span><h2>선톡</h2><span class="s-desc">오전 9시 ~ 자정</span></div>
+      <div class="s-toggle"><div><div class="s-t">선톡 보내기</div><div class="s-d">한동안 대화가 없으면 캐릭터가 먼저 연락합니다.</div></div><button type="button" role="switch" class="switch" id="f-proactive" aria-label="선톡 보내기"></button></div>
+      <div class="s-line"></div>
+      <div class="s-lbl">빈도</div>
+      <div class="s-chips" id="f-proactiveFreq" role="radiogroup" aria-label="선톡 빈도"><button type="button" role="radio" data-v="하루 1회">하루 1회</button><button type="button" role="radio" data-v="하루 2~3회">하루 2~3회</button><button type="button" role="radio" data-v="하루 4~5회">하루 4~5회</button></div>
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3.5H8l1.4 4-2 1.4a12 12 0 0 0 5.7 5.7l1.4-2 4 1.4V18.5A2 2 0 0 1 16.5 20.5 15.5 15.5 0 0 1 3.5 7.5 2 2 0 0 1 5.5 3.5Z"/></svg></span><h2>전화</h2><span class="s-desc">오전 10시 ~ 밤 11시</span></div>
+      <div class="s-lbl">빈도</div>
+      <div class="s-chips" id="f-callFreq" role="radiogroup" aria-label="전화 빈도"><button type="button" role="radio" data-v="끄기">끄기</button><button type="button" role="radio" data-v="가끔">가끔</button><button type="button" role="radio" data-v="하루 1회">하루 1회</button><button type="button" role="radio" data-v="하루 2~3회">2~3회</button></div>
+      <p class="s-hint">앱 알림을 켜야 전화를 받을 수 있습니다.</p>
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z"/></svg></span><h2>부재중 멘트</h2><span class="s-desc">한도 소진 시</span></div>
+      <textarea id="f-away" class="s-in" rows="4" aria-label="부재중 멘트" placeholder="예: 갑자기 일이 생겨서 다시 연락할게!"></textarea>
+      <p class="s-hint">답장 한도를 다 쓰면 캐릭터가 이 중 하나를 대신 보내고, 한도가 풀리면 먼저 다시 연락합니다. 줄마다 하나씩 적습니다.</p>
+    </section>
+  </div>
 
-    <div class="group-title">서버 연결</div>
-    <div class="group">
-      <label class="row"><span>서버 주소</span><input id="f-server" placeholder="https://....workers.dev" autocomplete="off" inputmode="url"></label>
-      <label class="row"><span>접속 토큰</span><input id="f-token" type="password" autocomplete="off"></label>
-    </div>
-
-    <div class="group-title">기기 연결</div>
-    <div class="group">
-      <div class="block"><span>이 기기 연결 코드</span>
-        <div class="code-line"><span class="code" id="my-code"></span><button type="button" class="pill-btn" id="btn-copy">복사</button></div>
+  <div class="s-panel" data-panel="look" role="tabpanel" hidden>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h5M11 13h5M8 17h4"/></svg></span><h2>채팅 화면</h2></div>
+      <div class="s-themes" id="f-theme">
+        <button type="button" data-v="imessage"><span class="s-mini im"><i class="ck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></i><b class="l" style="width:58%"></b><b class="r" style="width:48%"></b><b class="l" style="width:40%"></b></span><span class="s-mini-t">아이메시지</span></button>
+        <button type="button" data-v="kakao"><span class="s-mini kk"><i class="ck"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg></i><span class="kk-row"><em></em><b class="l" style="width:62%"></b></span><b class="r" style="width:46%"></b><b class="r" style="width:30%"></b></span><span class="s-mini-t">카카오톡</span></button>
       </div>
-      <div class="row"><label for="f-link" class="sr">다른 기기 연결 코드</label><input id="f-link" placeholder="다른 기기의 연결 코드" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-align:left"><button type="button" class="pill-btn" id="btn-link">불러오기</button></div>
-      <p class="note">PC에서 만든 캐릭터를 폰에서 쓰려면, 폰에서 PC의 연결 코드를 입력하고 불러오기를 누릅니다. 연결된 기기끼리는 설정, 프로필 사진, 배경 사진, 대화 기록이 함께 동기화됩니다. 보낸 사진은 보낸 기기에만 남습니다.</p>
-    </div>
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.8 1.6-1.6 0-1.3-1.1-1.6-1.1-2.7 0-.9.7-1.6 1.6-1.6H16a5 5 0 0 0 5-5C21 6.4 17 3 12 3Z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7" r="1"/><circle cx="15" cy="7" r="1"/></svg></span><h2>포인트 컬러</h2></div>
+      <div class="s-swatches" id="f-accent"></div>
+      <div class="s-hex">
+        <span class="s-hex-prev" aria-hidden="true"></span>
+        <label class="s-in s-hex-in"><span>HEX</span><input id="f-hex" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-label="포인트 컬러 HEX 코드"></label>
+      </div>
+      <p class="s-hint">색상 코드를 직접 입력하거나 선택 가능합니다.</p>
+    </section>
+    <section class="s-card kakao-only"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></span><h2>카카오톡 배경</h2><span class="s-desc">카카오톡 테마 전용</span></div>
+      <div class="s-walls" id="f-wall"></div>
+      <input type="file" id="wall-file" accept="image/*" hidden>
+      <div class="s-line"></div>
+      <div class="s-toggle"><div><div class="s-t">말풍선 하프톤</div><div class="s-d">말풍선에 잔잔한 점 무늬를 넣음</div></div><button type="button" role="switch" class="switch" id="f-halftone" aria-label="말풍선 하프톤"></button></div>
+    </section>
+    <p class="s-hint s-center imessage-only">카카오톡 테마를 고르면 배경화면을 설정할 수 있습니다.</p>
+  </div>
 
-    <div class="group-title">대화</div>
-    <div class="group">
-      <div class="row"><span>대화 기록 지우기</span><button type="button" class="pill-btn danger" id="btn-clear">지우기</button></div>
-    </div>
-    <p class="foot">설정과 대화 기록은 이 기기와 서버에 함께 저장됩니다.</p>
+  <div class="s-panel" data-panel="link" role="tabpanel" hidden>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span><h2>알림</h2></div>
+      <div class="s-status" id="notify-card">
+        <span class="dot"></span>
+        <div class="s-grow"><div class="s-t" id="notify-title">알림</div><div class="s-d" id="notify-status"></div></div>
+        <button type="button" class="s-textbtn" id="btn-notify">알림 켜기</button>
+      </div>
+      <div class="s-lbl s-gap">지금 받아보기</div>
+      <div class="s-tiles">
+        <button type="button" id="btn-test"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span>테스트 알림</button>
+        <button type="button" id="btn-proactive-now"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7-7-1Z"/></svg></span>선톡</button>
+        <button type="button" id="btn-call-now"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3.5H8l1.4 4-2 1.4a12 12 0 0 0 5.7 5.7l1.4-2 4 1.4V18.5A2 2 0 0 1 16.5 20.5 15.5 15.5 0 0 1 3.5 7.5 2 2 0 0 1 5.5 3.5Z"/></svg></span>전화</button>
+      </div>
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h0M7 16.5h0"/></svg></span><h2>서버</h2></div>
+      <label class="s-lbl" for="f-server">서버 주소</label>
+      <input id="f-server" class="s-in" placeholder="https://....workers.dev" autocomplete="off" inputmode="url" spellcheck="false">
+      <label class="s-lbl s-gap" for="f-token">접속 토큰</label>
+      <input id="f-token" class="s-in" type="password" autocomplete="off">
+    </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg></span><h2>기기 연결</h2></div>
+      <div class="s-lbl">이 기기 연결 코드</div>
+      <div class="s-code"><span class="code" id="my-code"></span><button type="button" id="btn-copy"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>복사</button></div>
+      <p class="s-hint">다른 기기에서 이 코드를 넣으면 설정, 프로필 사진, 배경, 대화 기록이 연동됩니다. 다른 사람에게 공유 금지.</p>
+      <label class="s-lbl s-gap" for="f-link">다른 기기 불러오기</label>
+      <div class="s-inline"><input id="f-link" class="s-in" placeholder="연결 코드" autocomplete="off" autocapitalize="characters" spellcheck="false"><button type="button" class="s-btn" id="btn-link">불러오기</button></div>
+    </section>
+    <button type="button" class="s-danger" id="btn-clear"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>대화 기록 지우기</button>
+    <p class="s-hint s-center">설정과 대화 기록은 이 기기와 서버에 함께 저장됩니다.</p>
+  </div>
+
+  <footer class="s-credit"><span>© 2026 <b>PpLE @플</b> · pureofx</span></footer>
   </div>
 </section>
 
@@ -158,6 +178,7 @@
     <button type="button" id="dialog-ok">확인</button>
   </div>
 </div>
+<div id="call" hidden role="dialog" aria-modal="true" aria-label="음성 통화"></div>
 <script src="app.js"></script>
 </body>
 </html>

@@ -16,10 +16,11 @@ const DEFAULT_SETTINGS = {
   examples: '',
   me: '',
   extra: '',
-  away: '아 잠깐 회의 들어간다. 이따 연락할게\n폰 배터리 나갈 것 같아. 충전하고 다시 연락함\n지금 운전 중. 좀 이따 봐',
+  away: '갑자기 일이 생겨서 다시 연락할게!',
   split: true,
   proactive: true,
   proactiveFreq: '하루 2~3회',
+  callFreq: '가끔',
   theme: 'imessage',
   wall: '기본',
   halftone: true,
@@ -336,6 +337,18 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+const PHONE = '<path d="M5.5 3.5H8l1.4 4-2 1.4a12 12 0 0 0 5.7 5.7l1.4-2 4 1.4V18.5A2 2 0 0 1 16.5 20.5 15.5 15.5 0 0 1 3.5 7.5 2 2 0 0 1 5.5 3.5Z"/>';
+function fmtDur(sec) { sec = sec | 0; return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+function callChip(m, kakao) {
+  const bad = m.call !== 'done';
+  const icon = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${PHONE}${bad ? '<path d="m15 3 5 5M20 3l-5 5"/>' : ''}</svg>`;
+  const label = m.call === 'missed' ? '부재중' : m.call === 'declined' ? '거절' : '통화 ' + fmtDur(m.dur);
+  if (kakao) {
+    return `<div class="bubble call-b${bad ? ' bad' : ''}"><span class="ci">${icon}</span><span class="ct"><b>${bad ? label : '음성 통화'}</b><small>${bad ? '음성 통화' : fmtDur(m.dur)}</small></span></div>`;
+  }
+  return `<div class="call-chip${bad ? ' bad' : ''}"><span class="ci">${icon}</span>${label}</div>`;
+}
+
 function sameGroup(a, b) { return a && b && a.role === b.role && Math.abs(b.ts - a.ts) < 2 * 60e3 && dayKey(a.ts) === dayKey(b.ts); }
 
 function renderList(forceBottom) {
@@ -357,7 +370,8 @@ function renderList(forceBottom) {
     const cls = `msg ${dir}${first ? ' first gap' : ''}${last ? ' last' : ''}${m.failed ? ' failed' : ''}`;
     const failTag = m.failed ? '<span class="failed-tag">전송 실패</span>' : '';
     const hit = state.searchHits.includes(m.id) ? ' hit' : '';
-    const bubble = m.image
+    const bubble = m.call ? callChip(m, kakao)
+      : m.image
       ? `<div class="bubble photo"><img src="${m.image}" alt="보낸 사진"></div>`
       : (m.img && !m.text) ? '<div class="bubble photo-missing"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>다른 기기에서 보낸 사진</div>'
       : `<div class="bubble${hit}">${esc(m.text)}</div>`;
@@ -429,7 +443,11 @@ function queueSync(m) {
   clearTimeout(syncTimer);
   syncTimer = setTimeout(flushSync, 2500);
 }
-function rowOf(m) { return { id: m.id, role: m.role, text: m.text || '', ts: m.ts, img: !!(m.image || m.img), failed: !!m.failed }; }
+function rowOf(m) {
+  const r = { id: m.id, role: m.role, text: m.text || '', ts: m.ts, img: !!(m.image || m.img), failed: !!m.failed };
+  if (m.call) { r.call = m.call; r.dur = m.dur || 0; }
+  return r;
+}
 async function flushSync() {
   if (!syncQueue.size || !state.config.server || !state.config.token) return;
   const ids = [...syncQueue]; syncQueue.clear();
@@ -486,6 +504,7 @@ async function syncNow() {
         continue;
       }
       const m = { id: sm.id, role: sm.role, text: sm.text, ts: sm.ts, img: sm.img, failed: sm.failed, read: true };
+      if (sm.call) { m.call = sm.call; m.dur = sm.dur || 0; }
       state.messages.push(m); await putMsg(m); changed = true;
     }
     if (changed) state.messages.sort((a, b) => a.ts - b.ts);
@@ -506,6 +525,8 @@ async function saveConfigForSW() {
 async function addMessage(m) {
   m.id = m.id || uid();
   m.ts = m.ts || Date.now();
+  const dup = state.messages.find((x) => x.id === m.id);
+  if (dup) return dup;
   state.messages.push(m);
   await putMsg(m);
   queueSync(m);
@@ -538,7 +559,8 @@ function buildHistory() {
   return recent.map((m, i) => ({
     role: m.role, text: m.text || '', ts: m.ts,
     image: m.image && offset + i > lastAssistant ? m.image : undefined,
-    hadImage: !!(m.image || m.img)
+    hadImage: !!(m.image || m.img),
+    call: m.call || undefined, dur: m.dur || undefined
   }));
 }
 function inQuota() { return (state.config.quotaUntil || 0) > Date.now(); }
@@ -567,6 +589,8 @@ async function reply(attempt = 0) {
     state.typing = true; renderList(true);
     const t0 = Date.now();
     const data = await api('/api/chat', { settings, history: buildHistory() });
+    // 앱이 화면에 떠 있으면 "받았음"을 알려서 알림이 따로 오지 않게 합니다
+    if (data.replyId && document.visibilityState === 'visible') api('/api/ack', { replyId: data.replyId }).catch(() => {});
 
     if (data.blocked) {
       // 차단: 이번에 보낸 메시지를 전송 실패로 표시하고, 이후 기록에서 뺍니다
@@ -611,12 +635,14 @@ async function reply(attempt = 0) {
     const wait = 900 - (Date.now() - t0);
     if (wait > 0) await sleep(wait);
     const bubbles = data.bubbles || [];
+    const ids = (data.items || []).map((it) => it.msgId);
     for (let i = 0; i < bubbles.length; i++) {
       if (i > 0) { state.typing = true; renderList(); await sleep(Math.min(2200, 650 + bubbles[i].length * 45)); }
       state.typing = false;
       // 답장을 기다리는 동안 보낸 메시지가 있으면, 답장을 그 앞에 끼워 넣습니다 (그 메시지는 다음 답장에서 받음)
       const sentDuring = state.messages.some((m) => m.role === 'user' && m.ts > t0);
-      await addMessage({ role: 'assistant', text: bubbles[i], ts: sentDuring ? t0 + i + 1 : Date.now() });
+      if (ids[i] && state.messages.some((m) => m.id === ids[i])) continue; // 알림으로 먼저 받은 경우
+      await addMessage({ id: ids[i], role: 'assistant', text: bubbles[i], ts: sentDuring ? t0 + i + 1 : Date.now() });
       if (sentDuring) state.messages.sort((x, y) => x.ts - y.ts);
       renderList();
     }
@@ -632,7 +658,17 @@ async function reply(attempt = 0) {
   }
 }
 
-async function pullInbox() {
+// 선톡 가져오기·동기화가 동시에 돌면 같은 메시지가 두 번 들어가므로 한 줄로 세워서 실행
+let inboxChain = Promise.resolve();
+function pullInbox() {
+  inboxChain = inboxChain.then(pullInboxNow, pullInboxNow);
+  return inboxChain;
+}
+function syncThenPull() {
+  inboxChain = inboxChain.then(() => syncNow()).catch(() => {}).then(pullInboxNow);
+  return inboxChain;
+}
+async function pullInboxNow() {
   if (!state.config.server || !state.config.token) return;
   try {
     const { items } = await api('/api/inbox', {});
@@ -642,11 +678,126 @@ async function pullInbox() {
       const now = Date.now();
       for (const m of state.messages) if (m.role === 'user' && !m.read && !m.failed) { m.read = true; m.readAt = now; await putMsg(m); }
     }
-    for (const it of real) await addMessage({ id: 'p' + it.id, role: 'assistant', text: it.text, ts: it.ts });
-    if (real.length) renderList(true);
+    let added = 0;
+    for (const it of real) {
+      if (it.call) { await incomingCall(it); continue; }
+      const id = it.msgId || 'p' + it.id;
+      if (state.messages.some((m) => m.id === id)) continue;
+      await addMessage({ id, role: 'assistant', text: it.text, ts: it.ts, read: true });
+      added++;
+    }
+    if (added) state.messages.sort((a, b) => a.ts - b.ts);
+    if (added) renderList(true);
     if (navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
   } catch (e) { /* 조용히 무시 */ }
 }
+
+// ------------------------------------------------------------------ 전화
+const ICON_DECLINE = '<svg width="34" height="34" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1a1 1 0 0 1-.56.9 11.5 11.5 0 0 0-2.66 1.85 1 1 0 0 1-1.41-.02L.29 13.07a1 1 0 0 1 0-1.41A16.9 16.9 0 0 1 12 7c4.5 0 8.6 1.75 11.71 4.66a1 1 0 0 1 0 1.41l-2.48 2.48a1 1 0 0 1-1.41.02 11.3 11.3 0 0 0-2.66-1.85 1 1 0 0 1-.56-.9v-3.1A15 15 0 0 0 12 9Z"/></svg>';
+const ICON_ACCEPT = '<svg width="32" height="32" viewBox="0 0 24 24" fill="#FFFFFF" aria-hidden="true"><path d="M6.6 10.8a15.5 15.5 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.25 11.4 11.4 0 0 0 3.6.57 1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.25.2 2.45.57 3.57a1 1 0 0 1-.25 1Z"/></svg>';
+const ICON_MUTE = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3M4 4l16 16"/></svg>';
+const ICON_SPK = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10v4h4l5 4V6L8 10H4Z"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></svg>';
+const ICON_MSG = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/></svg>';
+state.call = null;
+
+async function incomingCall(it) {
+  const id = 'c' + it.id;
+  if (state.messages.some((m) => m.id === id) || (state.call && state.call.id === it.id)) return;
+  if (Date.now() < it.until - 1500 && !state.call) { showIncoming(it); return; }
+  // 이미 끝난 전화 → 부재중 기록
+  await addMessage({ id, role: 'assistant', text: '', call: 'missed', ts: it.ts, read: true });
+  state.messages.sort((a, b) => a.ts - b.ts);
+  renderList(true);
+}
+
+function callAvatar(size) {
+  const s = state.settings;
+  const bg = s.avatar ? `background-image:url('${s.avatar}')` : '';
+  return `<div class="c-av" style="width:${size}px;height:${size}px;font-size:${Math.round(size * 0.4)}px;${bg}">${s.avatar ? '' : esc((s.name || '?').slice(0, 1))}</div>`;
+}
+
+function showIncoming(it) {
+  const s = state.settings;
+  state.call = { id: it.id, ts: it.ts, manual: !!it.manual, phase: 'ring' };
+  const el = $('#call');
+  el.className = 'ring';
+  el.innerHTML = `<div class="c-label">음성 통화</div>
+    <div class="c-rings"><span class="r2"></span><span class="r1"></span>${callAvatar(132)}</div>
+    <div class="c-name">${esc(s.name)}</div>
+    <div class="c-sub">전화가 왔습니다</div>
+    <div class="c-actions">
+      <div class="c-act"><button type="button" class="c-btn decline" id="call-decline" aria-label="거절">${ICON_DECLINE}</button><span>거절</span></div>
+      <div class="c-act"><button type="button" class="c-btn accept" id="call-accept" aria-label="받기">${ICON_ACCEPT}</button><span>받기</span></div>
+    </div>`;
+  el.hidden = false;
+  document.activeElement && document.activeElement.blur && document.activeElement.blur();
+  clearTimeout(state.callTimer);
+  state.callTimer = setTimeout(() => finishCall('missed'), Math.max(3000, it.until - Date.now()));
+}
+
+function showActive() {
+  const s = state.settings, c = state.call;
+  c.phase = 'talk'; c.start = Date.now();
+  const el = $('#call');
+  el.className = 'talk';
+  el.innerHTML = `${callAvatar(110)}
+    <div class="c-name">${esc(s.name)}</div>
+    <div class="c-timer"><span class="dot"></span><span id="call-time">0:00</span></div>
+    <div class="c-ctrls">
+      <div class="c-ctrl"><button type="button" class="c-round" data-toggle aria-pressed="false" aria-label="음소거">${ICON_MUTE}</button><span>음소거</span></div>
+      <div class="c-ctrl"><button type="button" class="c-round" data-toggle aria-pressed="false" aria-label="스피커">${ICON_SPK}</button><span>스피커</span></div>
+      <div class="c-ctrl"><span class="c-round" aria-hidden="true">${ICON_MSG}</span><span>메시지</span></div>
+    </div>
+    <div class="c-end"><button type="button" class="c-btn decline" id="call-end" aria-label="통화 종료">${ICON_DECLINE}</button><span>종료</span></div>`;
+  clearInterval(state.callTick);
+  state.callTick = setInterval(() => {
+    const t = $('#call-time'); if (t) t.textContent = fmtDur((Date.now() - c.start) / 1000);
+  }, 1000);
+}
+
+async function finishCall(action) {
+  const c = state.call;
+  if (!c) return;
+  clearTimeout(state.callTimer); clearInterval(state.callTick);
+  const dur = c.phase === 'talk' ? Math.round((Date.now() - c.start) / 1000) : 0;
+  state.call = null;
+  $('#call').hidden = true; $('#call').innerHTML = '';
+  const kind = action === 'end' ? 'done' : action === 'decline' ? 'declined' : 'missed';
+  await addMessage({ id: 'c' + c.id, role: 'assistant', text: '', call: kind, dur, ts: c.ts, read: true });
+  state.messages.sort((a, b) => a.ts - b.ts);
+  renderList(true);
+  if (!state.config.server || !state.config.token) return;
+  const history = buildHistory().filter((m) => !(m.call && m.ts === c.ts));
+  const { avatar, ...settings } = state.settings;
+  let data;
+  try {
+    if (action !== 'missed' || c.manual) { state.typing = true; renderList(true); }
+    data = await api('/api/call', { callId: c.id, action, dur, settings, history, manual: c.manual });
+  } catch (e) { data = {}; }
+  const bubbles = data.bubbles || [], ids = (data.items || []).map((x) => x.msgId);
+  for (let i = 0; i < bubbles.length; i++) {
+    state.typing = true; renderList(true);
+    await sleep(i ? Math.min(2200, 650 + bubbles[i].length * 45) : 1400);
+    state.typing = false;
+    await addMessage({ id: ids[i], role: 'assistant', text: bubbles[i], ts: Date.now(), read: true });
+    renderList(true);
+  }
+  state.typing = false; renderList();
+}
+
+document.addEventListener('click', (e) => {
+  if (!state.call) return;
+  if (e.target.closest('#call-decline')) finishCall('decline');
+  else if (e.target.closest('#call-end')) finishCall('end');
+  else if (e.target.closest('#call-accept')) {
+    clearTimeout(state.callTimer);
+    showActive();
+    api('/api/call', { callId: state.call.id, action: 'answer' }).catch(() => {});
+  } else {
+    const t = e.target.closest('[data-toggle]');
+    if (t) { const on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on); t.classList.toggle('on', on); }
+  }
+});
 
 // ------------------------------------------------------------------ composer
 function autoGrow() {
@@ -680,7 +831,8 @@ document.addEventListener('click', (e) => {
 });
 
 // ------------------------------------------------------------------ settings
-const FIELDS = ['name', 'notifyName', 'profile', 'tone', 'examples', 'me', 'extra', 'away', 'proactiveFreq'];
+const FIELDS = ['name', 'notifyName', 'profile', 'tone', 'examples', 'me', 'extra', 'away'];
+const CHIPS = ['proactiveFreq', 'callFreq'];
 const SWITCHES = ['split', 'proactive', 'halftone'];
 
 function openSettings() {
@@ -691,14 +843,36 @@ function openSettings() {
   $('#f-token').value = state.config.token || '';
   $('#my-code').textContent = state.config.userId;
   $('#f-link').value = '';
+  $('#f-hex').value = '';
   paintDraft();
+  setTab(state.setTab || 'char');
   $('#settings').hidden = false;
   $('#settings').scrollTop = 0;
   updateNotifyStatus();
 }
+function setTab(t) {
+  state.setTab = t;
+  document.querySelectorAll('.s-tabs [data-tab]').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === t)));
+  document.querySelectorAll('#settings .s-panel').forEach((p) => { p.hidden = p.dataset.panel !== t; });
+}
+// 설정창 색도 지금 고른 포인트 컬러를 따라감
+function paintSettingsAccent(hex) {
+  const rgb = hexRgb(hex), L = lum(rgb), st = $('#settings').style;
+  st.setProperty('--s-acc', hex);
+  st.setProperty('--s-on', L > 0.4 ? '#16202B' : '#FFFFFF');
+  st.setProperty('--s-text', L > 0.4 ? shade(rgb, 0.55) : shade(rgb, 0.8));
+  st.setProperty('--s-ring', `rgba(${rgb.join(',')},.22)`);
+  st.setProperty('--s-t55', tint(rgb, 0.55));
+  st.setProperty('--s-t88', tint(rgb, 0.88));
+  st.setProperty('--s-t92', tint(rgb, 0.9));
+  st.setProperty('--s-t94', tint(rgb, 0.93));
+  st.setProperty('--s-d87', shade(rgb, 0.87));
+}
 function paintDraft() {
   const d = state.draft;
   SWITCHES.forEach((k) => $('#f-' + k).setAttribute('aria-checked', String(!!d[k])));
+  CHIPS.forEach((k) => document.querySelectorAll('#f-' + k + ' button').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.v === d[k]))));
+  paintSettingsAccent(d.accent);
   document.querySelectorAll('#f-theme button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === d.theme)));
   document.body.classList.toggle('set-kakao', d.theme === 'kakao');
   const av = $('#set-avatar');
@@ -707,7 +881,7 @@ function paintDraft() {
   // 배경화면
   const rgb = hexRgb(d.accent);
   const walls = WALLS.map((w) => `<button type="button" data-wall="${w}" aria-pressed="${d.wall === w}"><span class="thumb" data-thumb="${w}"></span>${w === '하프톤 스카이' ? '하프톤' : w === '별 하프톤' ? '별' : w}</button>`).join('')
-    + `<button type="button" data-wall="custom" aria-pressed="${d.wall === 'custom'}"><span class="thumb ${d._wallImage ? '' : 'add'}" data-thumb="custom">${d._wallImage ? '' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>'}</span>내 사진</button>`;
+    + `<button type="button" data-wall="custom" aria-pressed="${d.wall === 'custom'}"><span class="thumb ${d._wallImage ? '' : 'add'}" data-thumb="custom">${d._wallImage ? '' : '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>'}</span>사진 선택</button>`;
   $('#f-wall').innerHTML = walls;
   document.querySelectorAll('#f-wall .thumb').forEach((t) => {
     const w = t.dataset.thumb;
@@ -718,8 +892,10 @@ function paintDraft() {
   });
   // 색
   const custom = !SWATCHES.includes(d.accent);
-  $('#f-accent').innerHTML = SWATCHES.map((c) => `<button type="button" data-color="${c}" aria-label="${c}" aria-pressed="${d.accent === c}" style="color:${c}"><span style="background:${c}"></span></button>`).join('')
-    + `<button type="button" aria-label="직접 고르기" aria-pressed="${custom}" style="color:${custom ? d.accent : '#AEAEB2'}"><input type="color" id="f-color" value="${d.accent}" aria-label="포인트 컬러 직접 고르기"></button>`;
+  $('#f-accent').innerHTML = SWATCHES.map((c) => `<button type="button" class="s-sw" data-color="${c}" aria-label="${c}" aria-pressed="${d.accent.toUpperCase() === c.toUpperCase()}" style="background:${c};color:${c}"></button>`).join('')
+    + `<span class="s-sw rainbow" aria-pressed="${custom}" style="color:${custom ? d.accent : '#C9D1DA'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" style="color:#fff"><path d="M12 5v14M5 12h14"/></svg><input type="color" id="f-color" value="${d.accent}" aria-label="포인트 컬러 직접 고르기"></span>`;
+  const hex = $('#f-hex');
+  if (document.activeElement !== hex) { hex.value = d.accent.toUpperCase(); hex.parentElement.classList.remove('bad'); }
   document.documentElement.style.setProperty('--accent', d.accent);
   const L = lum(rgb);
   document.documentElement.style.setProperty('--accent-ink', L > 0.4 ? '#1C1C1E' : d.accent);
@@ -740,8 +916,22 @@ $('#wall-file').addEventListener('change', async (e) => {
   try { state.draft._wallImage = await resizeImage(f, 1600, 0.85); state.draft.wall = 'custom'; paintDraft(); } catch (err) { toast(err.message); }
 });
 $('#f-accent').addEventListener('click', (e) => { const b = e.target.closest('button[data-color]'); if (b) { state.draft.accent = b.dataset.color; paintDraft(); } });
-$('#f-accent').addEventListener('change', (e) => { if (e.target.id === 'f-color') { state.draft.accent = e.target.value; paintDraft(); } });
+$('#f-accent').addEventListener('change', (e) => { if (e.target.id === 'f-color') { state.draft.accent = e.target.value.toUpperCase(); paintDraft(); } });
+$('#f-accent').addEventListener('input', (e) => { if (e.target.id === 'f-color') { state.draft.accent = e.target.value.toUpperCase(); paintSettingsAccent(state.draft.accent); $('#f-hex').value = state.draft.accent; } });
+$('#f-hex').addEventListener('input', (e) => {
+  let v = e.target.value.trim().toUpperCase();
+  if (v && v[0] !== '#') v = '#' + v;
+  const ok = /^#[0-9A-F]{6}$/.test(v) || /^#[0-9A-F]{3}$/.test(v);
+  e.target.parentElement.classList.toggle('bad', !!v && v.length >= 4 && !ok && v.length >= 7);
+  if (!ok) return;
+  if (v.length === 4) v = '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+  state.draft.accent = v; paintDraft();
+});
+$('#f-hex').addEventListener('blur', (e) => { e.target.value = state.draft.accent.toUpperCase(); e.target.parentElement.classList.remove('bad'); });
+document.querySelector('.s-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) { setTab(b.dataset.tab); $('#settings').scrollTop = 0; } });
+CHIPS.forEach((k) => $('#f-' + k).addEventListener('click', (e) => { const b = e.target.closest('button[data-v]'); if (b) { state.draft[k] = b.dataset.v; paintDraft(); } }));
 $('#set-avatar-btn').addEventListener('click', () => $('#set-avatar-file').click());
+$('#set-avatar').addEventListener('click', () => $('#set-avatar-file').click());
 $('#set-avatar-file').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
   try { state.draft.avatar = await resizeImage(f, 256, 0.85, true); paintDraft(); } catch (err) { toast(err.message); }
@@ -806,7 +996,7 @@ $('#btn-link').addEventListener('click', async () => {
   if (window.Notification && Notification.permission === 'granted') subscribePush(false).catch(() => {});
   openSettings();
   applyTheme(); render(true);
-  toast('연결되었습니다. 이제 두 기기가 같은 캐릭터를 씁니다.', 3200);
+  toast('연결되었습니다. 이제 두 기기가 캐릭터를 공유합니다.', 3200);
 });
 
 // ------------------------------------------------------------------ notifications
@@ -820,9 +1010,15 @@ function updateNotifyStatus(extra) {
   if (!('Notification' in window) || !('serviceWorker' in navigator)) t = '이 브라우저는 알림을 지원하지 않습니다.';
   else if (isIOS() && !isStandalone()) t = '아이폰은 홈 화면에 추가한 앱에서만 알림을 켤 수 있습니다.';
   else if (Notification.permission === 'granted') t = '알림이 켜져 있습니다.';
-  else if (Notification.permission === 'denied') t = '알림이 차단되어 있습니다. 아이폰 설정 → 알림에서 허용해야 합니다.';
+  else if (Notification.permission === 'denied') t = '알림이 차단되어 있습니다. 설정 → 알림에서 허용해야 합니다.';
   else t = '알림이 꺼져 있습니다.';
   $('#notify-status').textContent = extra || t;
+  const on = !!(window.Notification && Notification.permission === 'granted' && !(isIOS() && !isStandalone()));
+  const off = !on && !!(window.Notification && Notification.permission === 'denied');
+  $('#notify-card').classList.toggle('on', on);
+  $('#notify-card').classList.toggle('off', off);
+  $('#notify-title').textContent = on ? '알림 켜짐' : off ? '알림 차단됨' : '알림 꺼짐';
+  if (!extra) $('#notify-status').textContent = on ? '이 기기에서 선톡·전화 알림을 받습니다.' : t;
   $('#btn-notify').textContent = (window.Notification && Notification.permission === 'granted') ? '다시 연결' : '알림 켜기';
 }
 async function subscribePush(ask) {
@@ -862,6 +1058,18 @@ $('#btn-notify').addEventListener('click', () => {
 $('#btn-test').addEventListener('click', () => {
   api('/api/test-push', {}).then((r) => toast(r.ok ? '테스트 알림을 보냈습니다. 앱을 닫고 기다려 보세요.' : '알림 전송 실패 (' + r.status + ')'))
     .catch((e) => toast(e.message));
+});
+$('#btn-call-now').addEventListener('click', async () => {
+  const btn = $('#btn-call-now');
+  if (btn.disabled || state.call) return;
+  btn.disabled = true;
+  try {
+    const { item } = await api('/api/call-now', {});
+    $('#settings').hidden = true; applyTheme(); render(true);
+    await sleep(1200);
+    showIncoming(item);
+  } catch (e) { if (e.message !== 'no server') toast(e.message, 4000); }
+  finally { btn.disabled = false; }
 });
 $('#btn-proactive-now').addEventListener('click', async () => {
   const btn = $('#btn-proactive-now');
@@ -928,7 +1136,11 @@ $('#btn-proactive-now').addEventListener('click', async () => {
 (async function boot() {
   try { state.wallImage = await getBlob('wallImage'); } catch (e) { /* 없음 */ }
   applyTheme();
-  try { state.messages = (await allMsgs()).sort((a, b) => a.ts - b.ts).slice(-400); } catch (e) { state.messages = []; }
+  try {
+    const seen = new Set();
+    state.messages = (await allMsgs()).sort((a, b) => a.ts - b.ts)
+      .filter((m) => (seen.has(m.id) ? false : seen.add(m.id))).slice(-400);
+  } catch (e) { state.messages = []; }
   render(true);
   updateSendBtn();
   if (isIOS() && !isStandalone() && !readLS('cc.hint', false)) $('#install-hint').hidden = false;
@@ -939,9 +1151,9 @@ $('#btn-proactive-now').addEventListener('click', async () => {
   }
   saveConfigForSW();
   if (window.Notification && Notification.permission === 'granted') subscribePush(false).catch(() => {});
-  syncNow().then(pullInbox);
+  syncThenPull();
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') syncNow().then(pullInbox);
+    if (document.visibilityState === 'visible') syncThenPull();
     else flushSync();
   });
 })();
