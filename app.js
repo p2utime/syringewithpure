@@ -25,7 +25,8 @@ const DEFAULT_SETTINGS = {
   wall: '기본',
   halftone: true,
   accent: '#2EA3E0',
-  decoNpc: '', decoPc: '', decoNpcR: 1, decoPcR: 1, decoSize: '보통'   // 말풍선 장식 PNG (카카오톡 테마)
+  decoNpc: '', decoPc: '', decoNpcR: 1, decoPcR: 1, decoSize: '보통',  // 말풍선 장식 PNG (카카오톡 테마)
+  memory: '', memSince: 0, memAt: 0                                  // 장기 기억 (오래된 대화 요약)
 };
 const SWATCHES = ['#2EA3E0', '#1677BA', '#FF8FAB', '#8E7CFF', '#2E2C29'];
 const APP_KEYS = ['theme', 'wall', 'halftone'];          // 모든 방 공통 설정
@@ -511,6 +512,7 @@ function syncSettings() {
 
 // ------------------------------------------------------------------ 기기 간 동기화
 const syncQueue = new Set();
+const deletedRows = new Map();   // 지운 메시지: 서버에 '지움' 표시를 올릴 때까지 보관
 let syncTimer = null;
 function queueSync(m) {
   syncQueue.add(m.id);
@@ -526,8 +528,8 @@ async function flushSync() {
   if (!syncQueue.size || !state.config.server || !state.config.token) return;
   const ids = [...syncQueue]; syncQueue.clear();
   const all = allMessages();
-  const rows = ids.map((id) => all.find((m) => m.id === id)).filter(Boolean).map(rowOf);
-  try { await api('/api/log', { messages: rows }); }
+  const rows = ids.map((id) => { const m = all.find((x) => x.id === id); return m ? rowOf(m) : deletedRows.get(id); }).filter(Boolean);
+  try { await api('/api/log', { messages: rows }); ids.forEach((id) => deletedRows.delete(id)); }
   catch (e) { ids.forEach((id) => syncQueue.add(id)); }
 }
 async function uploadAssets(fields) {
@@ -586,6 +588,11 @@ async function syncNow() {
     const all = allMessages();
     for (const sm of res.messages || []) {
       const local = all.find((m) => m.id === sm.id);
+      if (sm.del) {
+        // 다른 기기에서 지운 메시지
+        if (local) { const r = roomOf(local.cid); const i = r.indexOf(local); if (i >= 0) r.splice(i, 1); await delMsgs([local.id]); changed = true; }
+        continue;
+      }
       if (local) {
         if (!!local.failed !== !!sm.failed) { local.failed = sm.failed; await putMsg(local); changed = true; }
         continue;
@@ -769,6 +776,7 @@ async function reply(attempt = 0, cid = state.cur) {
       if (sentDuring) room.sort((x, y) => x.ts - y.ts);
       renderList();
     }
+    setTimeout(() => updateMemory(cid).catch(() => {}), 1500);
   } catch (e) {
     state.error = e.message !== 'no server';
     if (state.error) toast(e.message, 4000);
@@ -968,7 +976,7 @@ document.addEventListener('click', (e) => {
 });
 
 // ------------------------------------------------------------------ settings
-const FIELDS = ['name', 'notifyName', 'profile', 'tone', 'examples', 'me', 'extra', 'away'];
+const FIELDS = ['name', 'notifyName', 'profile', 'tone', 'examples', 'me', 'extra', 'away', 'memory'];
 const CHIPS = ['proactiveFreq', 'callFreq', 'decoSize'];
 const SWITCHES = ['split', 'proactive', 'halftone'];
 
@@ -981,6 +989,8 @@ function openSettings() {
   $('#my-code').textContent = state.config.userId;
   $('#f-link').value = '';
   $('#f-hex').value = '';
+  state.draftMemOrig = d.memory || '';
+  paintMemInfo(d);
   paintRoomChip();
   paintDraft();
   setTab(state.setTab || 'char');
@@ -1121,6 +1131,9 @@ $('#set-save').addEventListener('click', async () => {
     assetFields.decos = { [state.cur]: { npc: d.decoNpc || '', pc: d.decoPc || '' } };
   }
   if ((wallImg || null) !== (state.wallImage || null)) assetFields.wallImage = wallImg || '';
+  // 설정창을 연 사이 기억이 자동 정리됐고 직접 고치지 않았으면 새 기억 유지
+  const curChar = charById(state.cur) || {};
+  if (d.memory === state.draftMemOrig && (curChar.memory || '') !== state.draftMemOrig) Object.assign(d, pick(curChar, ['memory', 'memSince', 'memAt']));
   // 모든 방 공통 설정과 이 방(캐릭터) 설정을 나눠 저장
   state.app = pick(d, APP_KEYS);
   const idx = state.chars.findIndex((c) => c.id === state.cur);
@@ -1298,6 +1311,137 @@ $('#btn-proactive-now').addEventListener('click', async () => {
   } catch (e) { toast(e.message, 4000); }
   finally { btn.disabled = false; }
 });
+
+// ------------------------------------------------------------------ 장기 기억
+// 최근 30개는 그대로 AI에 보내고, 그보다 오래된 대화가 20개 넘게 쌓이면 요약해서 '기억'에 합침
+const MEM_WINDOW = 30, MEM_BATCH = 20;
+let memBusy = false;
+function memSource(cid, force) {
+  const c = charById(cid) || {};
+  const usable = roomOf(cid).filter((m) => !m.failed);
+  const pool = force ? usable : usable.slice(0, Math.max(0, usable.length - MEM_WINDOW));
+  return pool.filter((m) => m.ts > (c.memSince || 0));
+}
+async function updateMemory(cid, force) {
+  const c = charById(cid);
+  if (!c || memBusy || inQuota() || !state.config.server || !state.config.token) return 'skip';
+  let pend = memSource(cid, force);
+  if (!pend.length || (!force && pend.length < MEM_BATCH)) return 'none';
+  pend = pend.slice(0, 200);
+  memBusy = true;
+  try {
+    const r = await api('/api/memory', {
+      cid, settings: { name: c.name }, memory: c.memory || '',
+      messages: pend.map((m) => ({ role: m.role, text: m.text || '', ts: m.ts, call: m.call, dur: m.dur, hadImage: !!(m.image || m.img) }))
+    });
+    if (r.skipped || typeof r.memory !== 'string') return r.skipped || 'fail';
+    const cc = charById(cid); if (!cc) return 'skip';
+    cc.memory = r.memory; cc.memSince = pend[pend.length - 1].ts; cc.memAt = Date.now();
+    saveChars(); refreshView(); syncSettings();
+    return 'ok';
+  } finally { memBusy = false; }
+}
+function paintMemInfo(d) {
+  const at = d.memAt ? new Date(d.memAt) : null;
+  $('#mem-info').textContent = at ? `최근 정리 ${at.getMonth() + 1}월 ${at.getDate()}일 ${hhmm(d.memAt)}` : '아직 정리 전';
+}
+$('#btn-mem').addEventListener('click', async () => {
+  const btn = $('#btn-mem');
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = '정리하는 중…';
+  try {
+    const r = await updateMemory(state.cur, true);
+    if (r === 'ok') {
+      Object.assign(state.draft, pick(charById(state.cur), ['memory', 'memSince', 'memAt']));
+      state.draftMemOrig = state.draft.memory;
+      $('#f-memory').value = state.draft.memory; paintMemInfo(state.draft);
+      toast('기억을 정리했습니다.');
+    } else if (r === 'none') toast('새로 정리할 대화가 없습니다.');
+    else if (r === 'quota') toast('지금은 AI 사용 한도를 다 써서 정리할 수 없습니다.', 3600);
+    else toast('정리하지 못했습니다. 잠시 뒤 다시 시도해야 합니다.', 3600);
+  } catch (e) { toast(e.message, 3600); }
+  finally { btn.disabled = false; btn.textContent = '지금 정리하기'; }
+});
+
+// ------------------------------------------------------------------ 메시지 길게 누르기 (복사·삭제·다시 받기)
+function lastReplyGroup(cid) {
+  const room = roomOf(cid);
+  let i = room.length - 1;
+  const g = [];
+  while (i >= 0 && room[i].role === 'assistant') { if (!room[i].call) g.unshift(room[i]); i--; }
+  return g;
+}
+function openMsgMenu(id) {
+  const m = roomOf(state.cur).find((x) => x.id === id);
+  if (!m) return;
+  state.menuMsg = m;
+  const canRegen = m.role === 'assistant' && !m.call && lastReplyGroup(state.cur).includes(m) && !state.replying;
+  $('#mm-copy').hidden = !m.text;
+  $('#mm-regen').hidden = !canRegen;
+  document.querySelectorAll('#list .picked').forEach((el) => el.classList.remove('picked'));
+  const row = document.querySelector(`#list [data-id="${id}"]`);
+  if (row) row.classList.add('picked');
+  $('#msg-menu').hidden = false;
+  // 누른 말풍선이 메뉴에 가리면 위로 올려서 보이게
+  if (row) {
+    // 메뉴가 올라오는 애니메이션 중이라 실제 위치 대신 다 올라온 뒤 위치로 계산
+    const sheetTop = () => $('#msg-menu').getBoundingClientRect().bottom - parseFloat(getComputedStyle($('#msg-menu')).paddingBottom) - $('.mm-sheet').offsetHeight;
+    const gap = () => row.getBoundingClientRect().bottom - sheetTop() + 16;
+    if (gap() > 0) {
+      const list = $('#list');
+      const sp = document.createElement('div');   // 맨 아래 말풍선도 올라올 자리
+      sp.className = 'mm-spacer'; sp.style.cssText = `flex:none;height:${$('.mm-sheet').offsetHeight + 24}px`;
+      list.appendChild(sp);
+      list.scrollTop += gap();
+    }
+  }
+  if (navigator.vibrate) navigator.vibrate(8);
+}
+function closeMsgMenu() {
+  $('#msg-menu').hidden = true;
+  document.querySelectorAll('#list .mm-spacer').forEach((el) => el.remove());
+  document.querySelectorAll('#list .picked').forEach((el) => el.classList.remove('picked'));
+  state.menuMsg = null;
+}
+async function deleteMsg(m) {
+  const room = roomOf(m.cid);
+  const i = room.indexOf(m);
+  if (i >= 0) room.splice(i, 1);
+  await delMsgs([m.id]);
+  deletedRows.set(m.id, { id: m.id, cid: m.cid, role: m.role, ts: m.ts, del: true });
+  queueSync({ id: m.id });
+}
+$('#msg-menu').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-act]');
+  if (!b && e.target.closest('.mm-sheet')) return;
+  const m = state.menuMsg, act = b && b.dataset.act;
+  closeMsgMenu();
+  if (!m || !act || act === 'cancel') return;
+  if (act === 'copy') {
+    try { await navigator.clipboard.writeText(m.text); toast('복사했습니다.'); } catch (err) { toast('복사하지 못했습니다.'); }
+  } else if (act === 'del') {
+    await deleteMsg(m); renderList(); toast('메시지를 지웠습니다.');
+  } else if (act === 'regen') {
+    if (state.replying) return;
+    for (const x of lastReplyGroup(state.cur)) await deleteMsg(x);
+    state.error = false; renderList(true);
+    reply(0, state.cur);
+  }
+});
+(function longPress() {
+  const list = $('#list');
+  let t = null, sx = 0, sy = 0;
+  const target = (e) => { const row = e.target.closest('.msg[data-id]'); return row && e.target.closest('.bubble, .call-chip') ? row : null; };
+  list.addEventListener('touchstart', (e) => {
+    const row = target(e); if (!row) return;
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY;
+    clearTimeout(t); t = setTimeout(() => { t = null; openMsgMenu(row.dataset.id); }, 480);
+  }, { passive: true });
+  list.addEventListener('touchmove', (e) => { if (t && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) > 10) { clearTimeout(t); t = null; } }, { passive: true });
+  ['touchend', 'touchcancel', 'scroll'].forEach((ev) => list.addEventListener(ev, () => { clearTimeout(t); t = null; }, { passive: true }));
+  // 컴퓨터: 오른쪽 클릭
+  list.addEventListener('contextmenu', (e) => { const row = target(e); if (row) { e.preventDefault(); openMsgMenu(row.dataset.id); } });
+})();
 
 // ------------------------------------------------------------------ 대화 목록 (캐릭터 선택)
 function listTime(ts) {
