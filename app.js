@@ -1054,9 +1054,19 @@ function paintDraft() {
     document.querySelector(`[data-del="${k}"]`).hidden = !src;
   });
   // 색
-  const custom = !SWATCHES.includes(d.accent);
-  $('#f-accent').innerHTML = SWATCHES.map((c) => `<button type="button" class="s-sw" data-color="${c}" aria-label="${c}" aria-pressed="${d.accent.toUpperCase() === c.toUpperCase()}" style="background:${c};color:${c}"></button>`).join('')
-    + `<span class="s-sw rainbow" aria-pressed="${custom}" style="color:${custom ? d.accent : '#C9D1DA'}"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" style="color:#fff"><path d="M12 5v14M5 12h14"/></svg><input type="color" id="f-color" value="${d.accent}" aria-label="포인트 컬러 직접 고르기"></span>`;
+  // 색: 처음 한 번만 그리고 이후엔 표시만 바꿈 (다시 그리면 아이폰 색상 선택 창이 닫힘)
+  const custom = !SWATCHES.some((c) => c.toUpperCase() === d.accent.toUpperCase());
+  const box = $('#f-accent');
+  if (!box.querySelector('#f-color')) {
+    box.innerHTML = SWATCHES.map((c) => `<button type="button" class="s-sw" data-color="${c}" aria-label="${c}" style="background:${c};color:${c}"></button>`).join('')
+      + `<span class="s-sw rainbow"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true" style="color:#fff"><path d="M12 5v14M5 12h14"/></svg><input type="color" id="f-color" aria-label="포인트 컬러 직접 고르기"></span>`;
+  }
+  box.querySelectorAll('button[data-color]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.color.toUpperCase() === d.accent.toUpperCase())));
+  const rb = box.querySelector('.rainbow');
+  rb.setAttribute('aria-pressed', String(custom));
+  rb.style.color = custom ? d.accent : '#C9D1DA';
+  const picker = $('#f-color');
+  if (picker.value.toUpperCase() !== d.accent.toUpperCase()) picker.value = d.accent.toLowerCase();
   const hex = $('#f-hex');
   if (document.activeElement !== hex) { hex.value = d.accent.toUpperCase(); hex.parentElement.classList.remove('bad'); }
   document.documentElement.style.setProperty('--accent', d.accent);
