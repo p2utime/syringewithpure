@@ -39,15 +39,17 @@
       <div class="pill">
         <label for="msg" class="sr">메시지 입력</label>
         <textarea id="msg" rows="1" placeholder="메시지" enterkeyhint="send"></textarea>
-        <span class="emoji" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5F6B78" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.2c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8"/><path d="M9 9.5v.5M15 9.5v.5" stroke-width="2.2"/></svg></span>
+        <button type="button" class="emoji" id="btn-emo" aria-label="이모티콘" disabled><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.2c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8"/><path d="M9 9.5v.5M15 9.5v.5" stroke-width="2.2"/></svg></button>
       </div>
       <button type="button" id="btn-send" aria-label="보내기">
         <span class="send"><svg width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 14V2M2 7l5-5 5 5"/></svg></span>
       </button>
     </div>
   </footer>
+  <div id="emo-panel" hidden aria-label="이모티콘"></div>
 </div>
 
+<section id="profile" hidden aria-label="프로필"></section>
 <section id="rooms" hidden aria-label="대화 목록"></section>
 
 <section id="settings" hidden aria-label="설정">
@@ -150,6 +152,19 @@
       </div>
       <p class="s-hint">색상 코드를 직접 입력하거나 선택 가능합니다.</p>
     </section>
+    <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.2c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.5v.5M15 9.5v.5"/></svg></span><h2>이모티콘</h2><span class="s-desc">이 방에만 적용</span></div>
+      <div class="s-toggle"><div><div class="s-t">이모티콘 사용</div><div class="s-d">끄면 이모티콘 버튼이 눌리지 않습니다.</div></div><button type="button" role="switch" class="switch" id="f-emoOn" aria-label="이모티콘 사용"></button></div>
+      <div id="emo-box">
+        <div class="s-line"></div>
+        <div class="s-lbl">캐릭터가 보내는 빈도</div>
+        <div class="s-chips" id="f-emoFreq" role="radiogroup" aria-label="캐릭터 이모티콘 빈도"><button type="button" role="radio" data-v="안 씀">안 씀</button><button type="button" role="radio" data-v="가끔">가끔</button><button type="button" role="radio" data-v="자주">자주</button></div>
+        <div class="s-line"></div>
+        <div class="s-toggle"><div><div class="s-t">나와 캐릭터가 같은 세트 사용</div><div class="s-d">끄면 내 이모티콘과 캐릭터 이모티콘을 따로 넣습니다.</div></div><button type="button" role="switch" class="switch" id="f-emoSame" aria-label="같은 세트 사용"></button></div>
+        <div id="emo-grids"></div>
+        <input type="file" id="emo-file" accept="image/png,image/webp,image/gif,image/*" hidden>
+        <p class="s-hint">칸을 눌러 PNG를 넣습니다. 넣을 때 작게 줄여 저장하며, 배경이 투명한 PNG를 권장합니다.</p>
+      </div>
+    </section>
     <section class="s-card kakao-only"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg></span><h2>카카오톡 배경</h2><span class="s-desc">이 방에만 적용</span></div>
       <div class="s-walls" id="f-wall"></div>
       <input type="file" id="wall-file" accept="image/*" hidden>
@@ -180,6 +195,7 @@
         <button type="button" id="btn-test"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9Z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg></span>테스트 알림</button>
         <button type="button" id="btn-proactive-now"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12 20 4l-6 16-3-7-7-1Z"/></svg></span>선톡</button>
         <button type="button" id="btn-call-now"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 3.5H8l1.4 4-2 1.4a12 12 0 0 0 5.7 5.7l1.4-2 4 1.4V18.5A2 2 0 0 1 16.5 20.5 15.5 15.5 0 0 1 3.5 7.5 2 2 0 0 1 5.5 3.5Z"/></svg></span>전화</button>
+        <button type="button" id="btn-profile-now"><span><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></span>상태메시지</button>
       </div>
     </section>
     <section class="s-card"><div class="s-head"><span class="s-ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h0M7 16.5h0"/></svg></span><h2>서버</h2></div>
@@ -216,11 +232,32 @@
 </div>
 <div id="call" hidden role="dialog" aria-modal="true" aria-label="음성 통화"></div>
 <div id="msg-menu" hidden>
+  <div class="mm-react" role="group" aria-label="반응 남기기">
+    <button type="button" data-react="heart" aria-label="하트"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3 1.7-1.8 3.1-3 5.3-3 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21Z"/></svg></button>
+    <button type="button" data-react="like" aria-label="좋아요"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11H3V10h4Zm0 0 4-8c1.7 0 3 1.3 3 3v4h5.3a2 2 0 0 1 2 2.3l-1.3 8A2 2 0 0 1 18 21H7"/></svg></button>
+    <button type="button" data-react="ha" aria-label="웃김">ㅋㅋ</button>
+    <button type="button" data-react="wow" aria-label="강조">!!</button>
+    <button type="button" data-react="q" aria-label="물음표">?</button>
+    <button type="button" data-react="sad" aria-label="슬픔"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 16c.9-1.1 2.1-1.6 3.5-1.6s2.6.5 3.5 1.6M9 9.5v.5M15 9.5v.5"/></svg></button>
+  </div>
   <div class="mm-pop" role="menu" aria-label="메시지 메뉴">
     <button type="button" role="menuitem" data-act="copy" id="mm-copy">복사</button>
     <button type="button" role="menuitem" data-act="regen" id="mm-regen">다시 받기</button>
     <button type="button" role="menuitem" data-act="del" id="mm-del" class="danger">삭제</button>
     <i class="mm-arrow" aria-hidden="true"></i>
+  </div>
+</div>
+<div id="send-menu" hidden>
+  <div class="sm-pop" role="menu" aria-label="보내기 효과">
+    <button type="button" role="menuitem" data-fx="secret"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/></svg>가려서 보내기</button>
+    <button type="button" role="menuitem" data-fx="unsend"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>보냈다가 취소</button>
+    <button type="button" role="menuitem" data-fx="loud"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19 10 5l6 14M6.5 13h7"/><path d="M18 9v6M15 12h6"/></svg>크게 보내기</button>
+  </div>
+</div>
+<div id="plus-menu" hidden>
+  <div class="pm-pop" role="menu" aria-label="보낼 것 고르기">
+    <button type="button" role="menuitem" data-plus="photo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>사진</button>
+    <button type="button" role="menuitem" data-plus="emo"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.2c.9 1.2 2.1 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.5v.5M15 9.5v.5"/></svg>이모티콘</button>
   </div>
 </div>
 <script src="app.js"></script>

@@ -3,7 +3,7 @@
 //  서비스워커 · 오프라인 캐시 + 푸시 알림
 //  푸시는 내용 없이 오고, 여기서 서버의 /api/peek을 읽어 알림을 띄웁니다.
 // =====================================================================
-const CACHE = 'cc-app-v37';
+const CACHE = 'cc-app-v38';
 const ASSETS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
@@ -64,11 +64,11 @@ self.addEventListener('push', (event) => {
     if (!fresh.length) {
       // 알림은 반드시 하나 띄워야 합니다 (iOS 규칙)
       const lastItem = items[items.length - 1];
-      await self.registration.showNotification((lastItem && lastItem.title) || title, Object.assign({ body: lastItem ? lastItem.text : '메시지가 도착했습니다.', tag: 'cc-last' }, opts(lastItem)));
+      await self.registration.showNotification((lastItem && lastItem.title) || title, Object.assign({ body: lastItem ? (lastItem.ptext || lastItem.text) : '메시지가 도착했습니다.', tag: 'cc-last' }, opts(lastItem)));
     } else {
       // 말풍선마다 알림 하나씩 → 잠금화면에 쌓입니다 (제목은 보낸 캐릭터 이름)
       for (const it of fresh) {
-        await self.registration.showNotification(it.title || title, Object.assign({ body: it.text, tag: 'cc-' + it.id, timestamp: it.ts }, opts(it)));
+        await self.registration.showNotification(it.title || title, Object.assign({ body: it.ptext || it.text, tag: 'cc-' + it.id, timestamp: it.ts }, opts(it)));   // ptext: 가린 말·이모티콘은 알림에 내용 대신 표시
       }
       await setShown(shown.concat(fresh.map((it) => it.id)));
     }

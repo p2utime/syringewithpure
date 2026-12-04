@@ -145,7 +145,10 @@ body.kb-open::after{content:'';position:fixed;left:0;right:0;top:calc(var(--app-
 .theme-kakao #composer .field{gap:6px}
 .theme-kakao #composer .pill{background:#F2F4F7;border-radius:19px;padding:0 4px 0 14px;min-height:38px}
 .theme-kakao #msg{padding:9px 0;height:38px}
-.theme-kakao .emoji{display:flex;width:34px;height:34px;margin-bottom:2px;align-items:center;justify-content:center;flex-shrink:0}
+.theme-kakao .emoji{display:flex;width:34px;height:34px;margin-bottom:2px;align-items:center;justify-content:center;flex-shrink:0;border:0;background:none;padding:0;color:#5F6B78}
+.emoji:disabled{opacity:1;cursor:default}
+body.emo-on .theme-kakao .emoji,body.emo-on.theme-kakao .emoji{color:#3E4A57}
+#composer.emo-open .emoji{color:var(--accent-ink)}
 .theme-kakao #msg{font-size:16px}
 .theme-kakao #btn-send{display:none;height:38px;width:38px}
 .theme-kakao #composer.has-content #btn-send{display:flex}
@@ -259,7 +262,7 @@ body.set-kakao .imessage-only{display:none}
 .s-status .s-t{font-size:14px;font-weight:700}
 .s-status .s-d{color:#5B6673;margin-top:2px}
 .s-textbtn{border:0;background:none;padding:6px 2px;font-size:13px;font-weight:700;color:var(--s-text);flex-shrink:0}
-.s-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.s-tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .s-tiles button{border:0;border-radius:16px;background:#F4F6F9;padding:14px 4px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12.5px;font-weight:600;color:#3A4450}
 .s-tiles button span{width:36px;height:36px;border-radius:12px;background:#fff;color:var(--s-acc);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(16,32,48,.06)}
 .s-tiles button:active,.s-chips button:active,.s-btn:active{transform:scale(.97)}
@@ -442,3 +445,87 @@ body:not(.set-kakao) .kakao-only{display:none}
 .bubble.has-tr .b-tr{display:block;margin-top:3px;font-size:.8em;line-height:1.35;opacity:.68}
 .theme-kakao .out .bubble.has-tr .b-tr,.theme-imessage .out .bubble.has-tr .b-tr{opacity:.8}
 #lang-box[hidden]{display:none}
+
+/* ---------------------------------------------------------------- 말풍선 효과 · 반응 · 이모티콘 */
+.bubble{position:relative}
+.bubble.fx-loud{font-size:26px!important;font-weight:800;line-height:1.22!important;padding:10px 16px!important;letter-spacing:-0.03em}
+.bubble.fx-loud .b-tr{font-size:15px;font-weight:400;opacity:.85}
+.b-secret{position:relative;display:block;cursor:pointer;min-width:96px}
+.b-secret .b-hide{display:block;filter:blur(6px);opacity:.55;transition:filter .25s,opacity .25s;-webkit-user-select:none;user-select:none}
+.b-secret .b-eye{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:500;white-space:nowrap}
+.in .b-secret .b-eye{color:#56687A}
+.out .b-secret .b-eye{color:var(--on-accent)}
+.b-secret.open .b-hide{filter:none;opacity:1}
+.b-secret.open .b-eye{display:none}
+.bubble.b-unsent{display:flex;flex-direction:column;align-items:flex-start;gap:4px;cursor:pointer;font-size:14px;text-shadow:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.in .bubble.b-unsent{background:rgba(255,255,255,.55)!important;color:#7D8B99!important}
+.theme-imessage .in .bubble.b-unsent{background:#F2F2F4!important}
+.out .bubble.b-unsent{background:rgba(var(--accent-rgb),.16)!important;color:var(--accent-text)!important}
+.b-unsent .u-row{display:flex;align-items:center;gap:6px}
+.b-unsent .u-peek{display:flex;flex-direction:column;gap:2px;font-size:12.5px;line-height:1.45;opacity:.9}
+.b-unsent .u-peek b{font-size:10.5px;font-weight:700;opacity:.8}
+.b-unsent .u-peek s{text-decoration-color:currentColor}
+.b-unsent .u-peek .u-tr{font-size:11.5px;opacity:.8}
+.b-react{position:absolute;bottom:-14px;z-index:3;height:24px;min-width:24px;padding:0 6px;box-sizing:border-box;border-radius:12px;background:#FFFFFF;box-shadow:0 2px 6px rgba(0,0,0,.16);display:flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;font-style:normal;color:#3A4654;letter-spacing:-0.02em;pointer-events:none;text-shadow:none}
+.in .b-react{right:-8px}
+.out .b-react{left:-10px}
+.b-react.r-heart{color:#F0436A}
+.msg.has-react{margin-bottom:14px}
+.emo-msg{position:relative;max-width:132px}
+.emo-msg img{display:block;width:120px;max-width:100%;height:auto;-webkit-user-drag:none}
+.theme-kakao .msg.is-emo .meta{align-self:flex-end}
+.bubble.emo-missing{color:#6E7B88!important;font-size:13px}
+/* 메시지 메뉴 반응 줄 */
+.mm-react{position:fixed;display:flex;gap:2px;padding:4px 6px;border-radius:26px;background:rgba(44,44,46,.94);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 8px 24px rgba(0,0,0,.22);animation:mmPop .15s ease-out}
+.mm-react[hidden]{display:none}
+.mm-react button{width:42px;height:42px;border:0;border-radius:50%;background:none;color:#fff;font:inherit;font-size:15px;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+.mm-react button[data-react="heart"]{color:#FF7A98}
+.mm-react button[aria-pressed="true"]{background:rgba(255,255,255,.2)}
+@media (prefers-reduced-motion:reduce){.mm-react{animation:none}}
+/* 보내기 길게 누르기 · + 메뉴 */
+#send-menu,#plus-menu{position:fixed;inset:0;z-index:30;background:rgba(10,16,24,.12)}
+#send-menu[hidden],#plus-menu[hidden]{display:none}
+.sm-pop,.pm-pop{position:fixed;display:flex;flex-direction:column;min-width:184px;padding:6px;border-radius:16px;background:#FFFFFF;box-shadow:0 10px 30px rgba(0,0,0,.2);animation:mmPop .15s ease-out}
+.sm-pop button,.pm-pop button{display:flex;align-items:center;gap:10px;height:46px;border:0;background:none;padding:0 12px;border-radius:10px;font:inherit;font-size:15px;font-weight:600;color:#1B2128;text-align:left;cursor:pointer}
+.sm-pop button svg,.pm-pop button svg{color:var(--accent-ink)}
+.sm-pop button:active,.pm-pop button:active{background:#F1F4F7}
+#send-menu,#send-menu *,#plus-menu,#plus-menu *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#btn-send{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* 이모티콘 판 */
+#emo-panel{flex-shrink:0;position:relative;z-index:2;background:#FFFFFF;border-top:1px solid #EEF1F4;padding:12px 12px max(10px, calc(var(--safe-bottom) - 10px));max-height:38vh;overflow-y:auto}
+.emo-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.emo-grid button{border:0;border-radius:14px;background:#F6F8FA;padding:8px 4px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;font:inherit;font-size:11.5px;font-weight:600;color:#4A5866;cursor:pointer}
+.emo-grid img{width:56px;height:56px;object-fit:contain;-webkit-user-drag:none}
+.emo-grid button:active{transform:scale(.95)}
+.emo-empty{margin:0;padding:18px 8px;font-size:13px;line-height:1.55;color:#8A94A0;text-align:center}
+#composer.emo-open{padding-bottom:6px}
+/* 이모티콘 설정 */
+#emo-box[hidden]{display:none}
+.s-emo-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.s-emo-cell{position:relative}
+.s-emo{width:100%;height:74px;border-radius:12px;border:1.5px dashed #CBD4DD;background:#F8FAFC;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:4px;box-sizing:border-box;font-size:11.5px;font-weight:600;color:#5B6673}
+.s-emo.on{border:0;background:var(--s-t94)}
+.s-emo img{width:42px;height:42px;object-fit:contain}
+.s-emo-plus{font-size:18px;line-height:1;color:#A3AEBA;font-weight:500}
+.s-emo-del{position:absolute;top:-6px;right:-6px;width:22px;height:22px;border-radius:50%;border:2px solid #fff;background:#16202B;color:#fff;font-size:12px;line-height:1;padding:0;display:flex;align-items:center;justify-content:center}
+/* 프로필 창 */
+#profile{position:fixed;inset:0;z-index:12;overflow:hidden;color:#FFFFFF;letter-spacing:-0.02em;
+  background:linear-gradient(170deg,color-mix(in srgb,var(--accent) 78%,#FFFFFF) 0%,color-mix(in srgb,var(--accent) 72%,#1B2633) 52%,color-mix(in srgb,var(--accent) 34%,#10171F) 100%)}
+#profile::before{content:'';position:absolute;inset:0;background:radial-gradient(120% 60% at 80% 10%,rgba(255,214,170,.32),transparent 60%),radial-gradient(90% 50% at 10% 45%,rgba(150,200,235,.26),transparent 65%);pointer-events:none}
+.pf-in{position:relative;height:100%;max-width:560px;margin:0 auto;display:flex;flex-direction:column;box-sizing:border-box;padding:calc(var(--safe-top) + 10px) 20px calc(var(--safe-bottom) + 30px)}
+.pf-top{display:flex;align-items:center;justify-content:space-between}
+.pf-top .icon-btn{color:#FFFFFF}
+.pf-chip{font-size:12px;font-weight:600;background:rgba(255,255,255,.16);padding:6px 11px;border-radius:999px}
+.pf-bg{margin:64px auto 0;max-width:300px;text-align:center;background:rgba(15,25,33,.3);border:1px solid rgba(255,255,255,.18);border-radius:16px;padding:14px 16px}
+.pf-bg span{display:flex;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:700;opacity:.78;margin-bottom:6px}
+.pf-bg p{margin:0;font-size:14px;line-height:1.5}
+.pf-me{margin-top:auto;display:flex;flex-direction:column;align-items:center;gap:12px}
+.pf-av{width:96px;height:96px;border-radius:36px;background:rgba(255,255,255,.28) center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:38px;font-weight:800;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.pf-name{font-size:22px;font-weight:800}
+.pf-status{max-width:290px;text-align:center;font-size:15px;line-height:1.45;opacity:.92;white-space:pre-wrap}
+.pf-status.empty{opacity:.6}
+.pf-line{height:1px;background:rgba(255,255,255,.22);margin:28px 0 18px}
+.pf-acts{display:flex;justify-content:center;gap:44px}
+.pf-acts button{border:0;background:none;color:#FFFFFF;display:flex;flex-direction:column;align-items:center;gap:8px;font:inherit;font-size:12px;font-weight:600;min-width:72px;padding:0;cursor:pointer}
+.pf-acts button span{width:44px;height:44px;display:flex;align-items:center;justify-content:center}
+.theme-imessage #profile .pf-av{border-radius:50%}

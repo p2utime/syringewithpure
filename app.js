@@ -28,12 +28,16 @@ const DEFAULT_SETTINGS = {
   accent: '#2EA3E0',
   decoNpc: '', decoPc: '', decoNpcR: 1, decoPcR: 1, decoSize: '보통',  // 말풍선 장식 PNG (카카오톡 테마)
   memory: '', memSince: 0, memAt: 0,                                 // 장기 기억 (오래된 대화 요약)
-  bilingual: false, lang: '영어'                                     // 외국어 캐릭터: 원문 + 한국어 번역
+  bilingual: false, lang: '영어',                                    // 외국어 캐릭터: 원문 + 한국어 번역
+  emoOn: false, emoFreq: '가끔', emoSame: true, emoMe: {}, emoChar: {}, emoKeys: []   // 이모티콘 (방마다, 그림은 assets로)
 };
+const EMO_KEYS = ['기쁨', '슬픔', '화남', '사랑', '당황', '놀람', '졸림', '머쓱'];
+const REACTS = [['heart', '하트'], ['like', '좋아요'], ['ha', 'ㅋㅋ'], ['wow', '!!'], ['q', '?'], ['sad', '슬픔']];
+const UNSEND_MS = 4000;   // 보냈다가 취소: 이만큼 지나면 '메시지 전송 취소'로 바뀜
 const LANGS = ['영어', '일본어', '중국어'];
 const SWATCHES = ['#2EA3E0', '#1677BA', '#FF8FAB', '#8E7CFF', '#2E2C29'];
 const APP_KEYS = ['theme', 'halftone'];          // 모든 방 공통 설정 (배경은 방마다 따로)
-const BIG_KEYS = ['avatar', 'decoNpc', 'decoPc'];        // 이미지: 설정 동기화 대신 assets로 주고받음
+const BIG_KEYS = ['avatar', 'decoNpc', 'decoPc', 'emoMe', 'emoChar'];        // 이미지: 설정 동기화 대신 assets로 주고받음
 const DECO_W = { '작게': 26, '보통': 34, '크게': 44 };
 const MAX_CHARS = 3;
 const CHAR_COLORS = ['#2EA3E0', '#8E7CFF', '#FF8FAB', '#1677BA', '#2E2C29'];
@@ -50,7 +54,8 @@ const state = {
   replyTimer: null,
   replying: false,
   draft: null,
-  wallImages: {}   // 방마다 배경 사진 { cid: dataURL }
+  wallImages: {},   // 방마다 배경 사진 { cid: dataURL }
+  profiles: readLS('cc.profiles', {})   // 캐릭터가 스스로 바꾸는 상태메시지·배경사진 { cid: { status, bg, at } }
 };
 function newCode() {
   const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -204,6 +209,10 @@ function applyTheme(s = state.settings) {
   st.setProperty('--npc-dots', ht ? `radial-gradient(rgba(${rgb.join(',')},.07) .8px,transparent 1.2px) 0 0/5px 5px` : 'none');
   document.querySelector('meta[name=theme-color]').setAttribute('content', '#FFFFFF');
   paintWall($('#wall'), s, state.wallImages[s.id || state.cur]);
+  const emoOn = !!s.emoOn;
+  body.classList.toggle('emo-on', emoOn);
+  const eb = $('#btn-emo'); if (eb) eb.disabled = !emoOn;
+  if (!emoOn) closeEmoPanel();
 }
 
 function wallCss(name, rgb) {
@@ -315,12 +324,12 @@ function renderTop() {
   let html;
   if (s.theme === 'kakao') {
     html = `<div class="top-in">${back(10, 18, 2.3)}
-      <button type="button" class="who" data-open-settings><span class="nm">${esc(s.name)}</span></button>
+      <button type="button" class="who" data-open-profile aria-label="${esc(s.name)} 프로필"><span class="nm">${esc(s.name)}</span></button>
       <button type="button" class="icon-btn" id="btn-search" aria-label="대화 검색">${glass}</button>
       <button type="button" class="icon-btn" data-open-settings aria-label="설정">${menu}</button></div>`;
   } else {
     html = `<div class="top-in">${back(12, 20, 2.4)}
-      <button type="button" class="who" data-open-settings aria-label="캐릭터 설정">${avatarHtml()}<span class="nm">${esc(s.name)}${chev}</span></button>
+      <button type="button" class="who" data-open-profile aria-label="${esc(s.name)} 프로필">${avatarHtml()}<span class="nm">${esc(s.name)}${chev}</span></button>
       <button type="button" class="icon-btn" data-open-settings aria-label="설정">${info}</button></div>`;
   }
   if (state.search !== null && s.theme === 'kakao') {
@@ -342,7 +351,7 @@ state.search = null; state.searchHits = []; state.searchPos = 0;
 function runSearch(q) {
   state.search = q;
   const t = q.trim().toLowerCase();
-  state.searchHits = t ? state.messages.filter((m) => m.text && m.text.toLowerCase().includes(t)).map((m) => m.id) : [];
+  state.searchHits = t ? state.messages.filter((m) => m.text && !m.emo && m.fx !== 'secret' && !isUnsent(m) && m.text.toLowerCase().includes(t)).map((m) => m.id) : [];
   state.searchPos = state.searchHits.length - 1; // 가장 최근 결과부터
   renderList();
   updateSearchUi();
@@ -403,15 +412,44 @@ function decoFor(dir) {
   const r = Math.min(2, Math.max(0.3, (dir === 'in' ? s.decoNpcR : s.decoPcR) || 1));
   return { src, w, h: Math.round(w * r) };
 }
+const EYE = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const UNDO = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+const HEART = '<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.4 3 4.5 6.7 4.5c2.2 0 3.6 1.2 5.3 3 1.7-1.8 3.1-3 5.3-3 3.7 0 5.8 3.9 4.3 7.3C19.5 16.4 12 21 12 21Z"/></svg>';
+const LIKE = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 10v11H3V10h4Zm0 0 4-8c1.7 0 3 1.3 3 3v4h5.3a2 2 0 0 1 2 2.3l-1.3 8A2 2 0 0 1 18 21H7"/></svg>';
+const SAD = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8.5 16c.9-1.1 2.1-1.6 3.5-1.6s2.6.5 3.5 1.6M9 9.5v.5M15 9.5v.5"/></svg>';
+function reactIcon(k) { return k === 'heart' ? HEART : k === 'like' ? LIKE : k === 'sad' ? SAD : k === 'ha' ? 'ㅋㅋ' : k === 'wow' ? '!!' : k === 'q' ? '?' : ''; }
+// 말풍선에 붙는 반응: 캐릭터 말풍선에는 내 반응, 내 말풍선에는 캐릭터 반응
+function reactChip(m) {
+  const k = m.role === 'user' ? m.charReact : m.myReact;
+  if (!k || !reactIcon(k)) return '';
+  const who = m.role === 'user' ? '캐릭터 반응' : '내 반응';
+  return `<i class="b-react r-${k}" aria-label="${who}: ${(REACTS.find((r) => r[0] === k) || [])[1] || ''}">${reactIcon(k)}</i>`;
+}
+function isUnsent(m) { return m.fx === 'unsend' && Date.now() - m.ts > UNSEND_MS; }
+// 이모티콘 그림: 내 것은 내 세트, 캐릭터 것은 (같은 세트면 내 세트) 캐릭터 세트
+function emoSrc(m, s = state.settings) {
+  const mine = s.emoMe || {}, ch = s.emoSame !== false ? mine : (s.emoChar || {});
+  return (m.role === 'user' ? mine : ch)[m.emo] || '';
+}
 function textBubble(m, hit, deco) {
-  const body = m.tr ? `<span class="b-org">${esc(m.text)}</span><span class="b-tr">${esc(m.tr)}</span>` : esc(m.text);
-  const tc = m.tr ? ' has-tr' : '';
-  if (!deco || !m.text) return `<div class="bubble${tc}${hit}">${body}</div>`;
-  return `<div class="bubble has-deco${tc}${hit}" style="--dw:${deco.w}px"><span>${body}</span><img class="b-deco" src="${deco.src}" alt="" aria-hidden="true" draggable="false"></div>`;
+  if (m.emo) {
+    const src = emoSrc(m);
+    return src ? `<div class="emo-msg"><img src="${src}" alt="이모티콘: ${esc(m.emo)}" draggable="false">${reactChip(m)}</div>`
+      : `<div class="bubble emo-missing${hit}">(이모티콘: ${esc(m.emo)})${reactChip(m)}</div>`;
+  }
+  if (isUnsent(m)) {
+    const peek = m._peek ? `<span class="u-peek"><b>취소된 내용</b><s>${esc(m.text)}</s>${m.tr ? `<s class="u-tr">${esc(m.tr)}</s>` : ''}</span>` : '';
+    return `<div class="bubble b-unsent${m._peek ? ' peek' : ''}" data-unsent role="button" tabindex="0" aria-label="전송 취소된 메시지${m._peek ? '' : ', 눌러서 내용 보기'}"><span class="u-row">${UNDO}메시지 전송 취소</span>${peek}${reactChip(m)}</div>`;
+  }
+  let body = m.tr ? `<span class="b-org">${esc(m.text)}</span><span class="b-tr">${esc(m.tr)}</span>` : esc(m.text);
+  if (m.fx === 'secret') body = `<span class="b-secret${m._open ? ' open' : ''}" data-secret role="button" tabindex="0" aria-label="${m._open ? '가리기' : '가려진 메시지 보기'}"><span class="b-hide">${body}</span><span class="b-eye">${EYE}눌러서 보기</span></span>`;
+  const tc = (m.tr ? ' has-tr' : '') + (m.fx === 'loud' ? ' fx-loud' : '') + (m.fx === 'secret' ? ' fx-secret' : '');
+  if (!deco || !m.text) return `<div class="bubble${tc}${hit}">${body}${reactChip(m)}</div>`;
+  return `<div class="bubble has-deco${tc}${hit}" style="--dw:${deco.w}px"><span>${body}</span>${reactChip(m)}<img class="b-deco" src="${deco.src}" alt="" aria-hidden="true" draggable="false"></div>`;
 }
 // 장식이 위로 튀어나온 만큼 자리 벌림 (말풍선에 30%쯤 걸침)
 function decoGap(m, dir, first) {
-  if (!first || !m.text || m.call || m.image || state.settings.theme !== 'kakao') return '';
+  if (!first || !m.text || m.emo || m.call || m.image || state.settings.theme !== 'kakao') return '';
   const d = decoFor(dir);
   if (!d) return '';
   const rise = Math.round(d.h - d.w * 0.3);
@@ -449,14 +487,14 @@ function renderList(forceBottom) {
     if (first) shiftGroup = !!(pcDeco && dir === 'out' && m.text && !m.call && !m.image);
     if (first) shiftIn = !!(npcD && dir === 'in' && m.text && !m.call && !m.image);
     const npcDeco = kakao && first && dir === 'in' && m.text && !m.call && !m.image && decoFor('in');
-    const cls = `msg ${dir}${first ? ' first gap' : ''}${last ? ' last' : ''}${m.failed ? ' failed' : ''}${shiftGroup && dir === 'out' ? ' deco-shift' : ''}${npcDeco ? ' deco-in' : ''}${shiftIn && dir === 'in' ? ' deco-shift-in' : ''}`;
+    const cls = `msg ${dir}${first ? ' first gap' : ''}${last ? ' last' : ''}${m.failed ? ' failed' : ''}${(dir === 'out' ? m.charReact : m.myReact) ? ' has-react' : ''}${m.emo ? ' is-emo' : ''}${shiftGroup && dir === 'out' ? ' deco-shift' : ''}${npcDeco ? ' deco-in' : ''}${shiftIn && dir === 'in' ? ' deco-shift-in' : ''}`;
     const failTag = m.failed ? '<span class="failed-tag">전송 실패</span>' : '';
     const hit = state.searchHits.includes(m.id) ? ' hit' : '';
     const bubble = m.call ? callChip(m, kakao)
       : m.image
       ? `<div class="bubble photo"><img src="${m.image}" alt="보낸 사진"></div>`
       : (m.img && !m.text) ? '<div class="bubble photo-missing"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.8"/><path d="m21 16-5-5-9 9"/></svg>다른 기기에서 보낸 사진</div>'
-      : textBubble(m, hit, kakao && first ? decoFor(dir) : null);
+      : textBubble(m, hit, kakao && first && !m.emo ? decoFor(dir) : null);
     if (kakao) {
       if (dir === 'in') {
         html += `<div class="${cls}" data-id="${m.id}"${decoGap(m, dir, first)}>${first ? avatarHtml() + `<span class="nm">${esc(s.name)}</span>` : ''}${bubble}${last ? `<div class="meta">${hhmm(m.ts)}</div>` : ''}</div>`;
@@ -531,6 +569,7 @@ function rowOf(m) {
   const r = { id: m.id, cid: m.cid || 'c1', role: m.role, text: m.text || '', ts: m.ts, img: !!(m.image || m.img), failed: !!m.failed };
   if (m.call) { r.call = m.call; r.dur = m.dur || 0; }
   if (m.tr) r.tr = m.tr;
+  ['fx', 'emo', 'myReact', 'charReact'].forEach((k) => { if (m[k]) r[k] = m[k]; });
   return r;
 }
 async function flushSync() {
@@ -557,9 +596,12 @@ async function syncNow() {
     if (!c.migrated) {
       const rows = allMessages().map(rowOf);
       for (let i = 0; i < rows.length; i += 400) await api('/api/log', { messages: rows.slice(i, i + 400) });
-      const avatars = {}, decos = {};
-      state.chars.forEach((ch) => { if (ch.avatar) avatars[ch.id] = ch.avatar; if (ch.decoNpc || ch.decoPc) decos[ch.id] = { npc: ch.decoNpc || '', pc: ch.decoPc || '' }; });
-      if (Object.keys(avatars).length || Object.keys(decos).length || Object.keys(state.wallImages).length) await uploadAssets({ avatars, decos, walls: Object.assign({}, state.wallImages) });
+      const avatars = {}, decos = {}, emos = {};
+      state.chars.forEach((ch) => {
+        if (ch.avatar) avatars[ch.id] = ch.avatar; if (ch.decoNpc || ch.decoPc) decos[ch.id] = { npc: ch.decoNpc || '', pc: ch.decoPc || '' };
+        if (Object.keys(ch.emoMe || {}).length || Object.keys(ch.emoChar || {}).length) emos[ch.id] = { me: ch.emoMe || {}, ch: ch.emoChar || {} };
+      });
+      if (Object.keys(avatars).length || Object.keys(decos).length || Object.keys(state.wallImages).length) await uploadAssets({ avatars, decos, emos, walls: Object.assign({}, state.wallImages) });
       c.migrated = true; writeLS('cc.config', c);
       await syncSettings();
     }
@@ -580,6 +622,10 @@ async function syncNow() {
         c.cleared[cid] = ts; changed = true;
       }
     }
+    if (res.profiles && JSON.stringify(res.profiles) !== JSON.stringify(state.profiles)) {
+      state.profiles = res.profiles; writeLS('cc.profiles', state.profiles);
+      if (!$('#profile').hidden) renderProfile();
+    }
     if (res.settings) {
       applyRemoteSettings(res.settings);
       c.settingsTs = res.settingsTs;
@@ -589,7 +635,11 @@ async function syncNow() {
       const a = await api('/api/assets', { get: true });
       const av = a.avatars || (a.avatar ? { c1: a.avatar } : {});
       const dc = a.decos || {};
-      state.chars.forEach((ch) => { ch.avatar = av[ch.id] || ''; ch.decoNpc = (dc[ch.id] || {}).npc || ''; ch.decoPc = (dc[ch.id] || {}).pc || ''; });
+      const em = a.emos || {};
+      state.chars.forEach((ch) => {
+        ch.avatar = av[ch.id] || ''; ch.decoNpc = (dc[ch.id] || {}).npc || ''; ch.decoPc = (dc[ch.id] || {}).pc || '';
+        ch.emoMe = (em[ch.id] || {}).me || {}; ch.emoChar = (em[ch.id] || {}).ch || {};
+      });
       saveChars(); refreshView();
       const wl = a.walls || {};
       for (const ch of state.chars) {
@@ -610,6 +660,10 @@ async function syncNow() {
       if (local) {
         if (!!local.failed !== !!sm.failed) { local.failed = sm.failed; await putMsg(local); changed = true; }
         if (sm.tr && local.tr !== sm.tr) { local.text = sm.text; local.tr = sm.tr; delete local.trNeed; await putMsg(local); changed = true; }
+        // 반응이 바뀐 경우 (다른 기기에서 단 반응·캐릭터 반응)
+        let rc = false;
+        ['myReact', 'charReact'].forEach((k) => { if ((sm[k] || '') !== (local[k] || '')) { if (sm[k]) local[k] = sm[k]; else delete local[k]; rc = true; } });
+        if (rc) { await putMsg(local); changed = true; }
         continue;
       }
       const cid = sm.cid || 'c1';
@@ -617,6 +671,7 @@ async function syncNow() {
       if ((c.cleared && c.cleared[cid] || 0) > sm.ts) continue;
       const m = { id: sm.id, cid, role: sm.role, text: sm.text, ts: sm.ts, img: sm.img, failed: sm.failed, read: true };
       if (sm.tr) m.tr = sm.tr;
+      ['fx', 'emo', 'myReact', 'charReact'].forEach((k) => { if (sm[k]) m[k] = sm[k]; });
       if (sm.call) { m.call = sm.call; m.dur = sm.dur || 0; }
       roomOf(cid).push(m); await putMsg(m); changed = true;
     }
@@ -678,7 +733,8 @@ async function markSeen(cid) {
   for (const m of now) { m.seen = true; await putMsg(m); }
 }
 
-async function send() {
+async function send(fx) {
+  if (typeof fx !== 'string') fx = '';
   const ta = $('#msg');
   const text = ta.value.trim();
   const img = state.pendingImage;
@@ -688,7 +744,8 @@ async function send() {
   state.error = false;
   const cid = state.cur;
   if (img) await addMessage({ cid, role: 'user', image: img, text: '', read: false });
-  if (text) await addMessage(Object.assign({ cid, role: 'user', text, read: false }, viewOf(cid).bilingual ? { trNeed: true } : {}));
+  if (text) await addMessage(Object.assign({ cid, role: 'user', text, read: false }, viewOf(cid).bilingual ? { trNeed: true } : {}, fx ? { fx } : {}));
+  if (fx === 'unsend') setTimeout(() => renderList(), UNSEND_MS + 300);
   updateSendBtn();
   renderList(true);
   clearTimeout(state.replyTimer);
@@ -707,7 +764,8 @@ function buildHistory(cid = state.cur) {
     needTr: m.trNeed && !m.tr && offset + i > lastAssistant ? true : undefined,   // 마지막 답장 뒤에 보낸 말만 번역
     image: m.image && offset + i > lastAssistant ? m.image : undefined,
     hadImage: !!(m.image || m.img),
-    call: m.call || undefined, dur: m.dur || undefined
+    call: m.call || undefined, dur: m.dur || undefined,
+    fx: m.fx || undefined, emo: m.emo || undefined, myReact: m.myReact || undefined, charReact: m.charReact || undefined
   }));
 }
 function inQuota() { return (state.config.quotaUntil || 0) > Date.now(); }
@@ -731,7 +789,7 @@ async function applyUserTr(map) {
 async function reply(attempt = 0, cid = state.cur) {
   if (state.replying && attempt === 0) { state.replyTimer = setTimeout(() => reply(0, cid), 1200); return; }
   state.replying = true;
-  const settings = omit(viewOf(cid), ['avatar']);
+  const settings = omit(viewOf(cid), BIG_KEYS);
   const room = roomOf(cid);
   try {
     // 한도 초과 중: 읽지 않은 채로 기록만 서버에 남깁니다. 한도가 풀리면 캐릭터가 먼저 연락합니다.
@@ -795,15 +853,21 @@ async function reply(attempt = 0, cid = state.cur) {
     const bubbles = data.bubbles || [];
     const ids = (data.items || []).map((it) => it.msgId);
     await applyUserTr(data.userTr);
-    const trs = data.trs || [];
+    const trs = data.trs || [], fxs = data.fx || [], emos = data.emo || [];
+    // 캐릭터가 내 마지막 메시지에 단 반응
+    if (data.react && data.reactId) {
+      const rm = room.find((m) => m.id === data.reactId);
+      if (rm) { rm.charReact = data.react; await putMsg(rm); queueSync(rm); state.typing = bubbles.length > 0; renderList(); }
+    }
     if (viewOf(cid).bilingual && !('trs' in data) && !state.trWarned) { state.trWarned = true; toast('서버(worker.js)가 예전 버전이라 번역이 나오지 않습니다.'); }
     for (let i = 0; i < bubbles.length; i++) {
-      if (i > 0) { state.typing = true; renderList(); await sleep(Math.min(2200, 650 + bubbles[i].length * 45)); }
+      if (i > 0) { state.typing = true; renderList(); await sleep(Math.min(2200, 650 + (bubbles[i] || '').length * 45)); }
       state.typing = false;
       // 답장을 기다리는 동안 보낸 메시지가 있으면, 답장을 그 앞에 끼워 넣습니다 (그 메시지는 다음 답장에서 받음)
       const sentDuring = room.some((m) => m.role === 'user' && m.ts > t0);
       if (ids[i] && room.some((m) => m.id === ids[i])) continue; // 알림으로 먼저 받은 경우
-      await addMessage(Object.assign({ id: ids[i], cid, role: 'assistant', text: bubbles[i], ts: sentDuring ? t0 + i + 1 : Date.now() }, trs[i] ? { tr: trs[i] } : {}));
+      await addMessage(Object.assign({ id: ids[i], cid, role: 'assistant', text: bubbles[i] || '', ts: sentDuring ? t0 + i + 1 : Date.now() }, trs[i] ? { tr: trs[i] } : {}, fxs[i] ? { fx: fxs[i] } : {}, emos[i] ? { emo: emos[i] } : {}));
+      if (fxs[i] === 'unsend') setTimeout(() => renderList(), UNSEND_MS + 300);
       if (sentDuring) room.sort((x, y) => x.ts - y.ts);
       renderList();
     }
@@ -849,7 +913,7 @@ async function pullInboxNow() {
       if (it.call) { await incomingCall(it); continue; }
       const id = it.msgId || 'p' + it.id;
       if (roomOf(cid).some((m) => m.id === id)) continue;
-      await addMessage(Object.assign({ id, cid, role: 'assistant', text: it.text, ts: it.ts, read: true }, it.tr ? { tr: it.tr } : {}));
+      await addMessage(Object.assign({ id, cid, role: 'assistant', text: it.text || '', ts: it.ts, read: true }, it.tr ? { tr: it.tr } : {}, it.fx ? { fx: it.fx } : {}, it.emo ? { emo: it.emo } : {}));
       roomOf(cid).sort((a, b) => a.ts - b.ts);
       if (cid === state.cur) added++;
     }
@@ -940,18 +1004,19 @@ async function finishCall(action) {
   renderList(true);
   if (!state.config.server || !state.config.token) return;
   const history = buildHistory(cid).filter((m) => !(m.call && m.ts === c.ts));
-  const settings = omit(viewOf(cid), ['avatar']);
+  const settings = omit(viewOf(cid), BIG_KEYS);
   let data;
   try {
     if (action !== 'missed' || c.manual) { state.typing = true; state.typingCid = cid; renderList(true); }
     data = await api('/api/call', { cid, callId: c.id, action, dur, settings, history, manual: c.manual });
   } catch (e) { data = {}; }
-  const bubbles = data.bubbles || [], ids = (data.items || []).map((x) => x.msgId), trs = data.trs || [];
+  const bubbles = data.bubbles || [], ids = (data.items || []).map((x) => x.msgId), trs = data.trs || [], fxs = data.fx || [], emos = data.emo || [];
   for (let i = 0; i < bubbles.length; i++) {
     state.typing = true; state.typingCid = cid; renderList(true);
-    await sleep(i ? Math.min(2200, 650 + bubbles[i].length * 45) : 1400);
+    await sleep(i ? Math.min(2200, 650 + (bubbles[i] || '').length * 45) : 1400);
     state.typing = false;
-    await addMessage(Object.assign({ id: ids[i], cid, role: 'assistant', text: bubbles[i], ts: Date.now(), read: true }, trs[i] ? { tr: trs[i] } : {}));
+    await addMessage(Object.assign({ id: ids[i], cid, role: 'assistant', text: bubbles[i] || '', ts: Date.now(), read: true }, trs[i] ? { tr: trs[i] } : {}, fxs[i] ? { fx: fxs[i] } : {}, emos[i] ? { emo: emos[i] } : {}));
+    if (fxs[i] === 'unsend') setTimeout(() => renderList(), UNSEND_MS + 300);
     renderList(true);
   }
   state.typing = false; renderList();
@@ -986,8 +1051,11 @@ $('#msg').addEventListener('input', () => { autoGrow(); updateSendBtn(); });
 $('#msg').addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
 });
-$('#btn-send').addEventListener('click', send);
-$('#btn-photo').addEventListener('click', () => $('#file').click());
+$('#btn-send').addEventListener('click', () => { if (state.sendSkip) { state.sendSkip = false; return; } send(); });
+$('#btn-photo').addEventListener('click', () => {
+  // 이모티콘을 켠 방에서 아이메시지 테마면 + → 사진 / 이모티콘 메뉴
+  if (state.settings.emoOn && state.settings.theme !== 'kakao') openPlusMenu(); else $('#file').click();
+});
 $('#file').addEventListener('change', async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
@@ -998,7 +1066,17 @@ $('#file').addEventListener('change', async (e) => {
 });
 $('#preview-remove').addEventListener('click', () => { state.pendingImage = null; $('#preview').hidden = true; updateSendBtn(); });
 document.addEventListener('click', (e) => {
-  if (e.target.closest('[data-open-settings]')) openSettings();
+  if (e.target.closest('[data-open-settings]')) { $('#profile').hidden = true; openSettings(); }
+  if (e.target.closest('[data-open-profile]') || e.target.closest('#list .msg.in .avatar')) openProfile();
+  if (e.target.closest('#profile-close')) $('#profile').hidden = true;
+  if (Date.now() - (state.menuAt || 0) > 600) {
+    // 가려진 말풍선: 누르면 보이고 다시 누르면 가려짐 / 전송 취소: 누르면 취소된 내용
+    const sec = e.target.closest('#list [data-secret]'), un = e.target.closest('#list [data-unsent]');
+    const row = (sec || un) && (sec || un).closest('[data-id]');
+    const m = row && roomOf(state.cur).find((x) => x.id === row.dataset.id);
+    if (m && sec) { m._open = !m._open; renderList(); }
+    if (m && un) { m._peek = !m._peek; renderList(); }
+  }
   if (e.target.id === 'retry') { state.error = false; reply(0, state.cur); }
   if (e.target.closest('#btn-rooms')) openList();
   const row = e.target.closest('[data-room]');
@@ -1008,11 +1086,12 @@ document.addEventListener('click', (e) => {
 
 // ------------------------------------------------------------------ settings
 const FIELDS = ['name', 'notifyName', 'profile', 'tone', 'examples', 'me', 'extra', 'away', 'memory'];
-const CHIPS = ['proactiveFreq', 'callFreq', 'decoSize'];
-const SWITCHES = ['split', 'proactive', 'halftone', 'bilingual'];
+const CHIPS = ['proactiveFreq', 'callFreq', 'decoSize', 'emoFreq'];
+const SWITCHES = ['split', 'proactive', 'halftone', 'bilingual', 'emoOn', 'emoSame'];
 
 function openSettings() {
   const d = state.draft = Object.assign({}, state.settings);
+  d.emoMe = Object.assign({}, d.emoMe); d.emoChar = Object.assign({}, d.emoChar);   // 고치는 동안 원본을 건드리지 않게
   d._wallImage = state.wallImages[state.cur] || null;
   FIELDS.forEach((k) => { $('#f-' + k).value = d[k] ?? ''; });
   $('#f-server').value = state.config.server || '';
@@ -1080,6 +1159,16 @@ function paintDraft() {
     if (w === '하프톤 스카이') t.innerHTML = skySvg();
     if (w === '별 하프톤') t.innerHTML = starsSvg(rgb, d.accent);
   });
+  // 이모티콘
+  $('#emo-box').hidden = !d.emoOn;
+  const slot = (set, k) => {
+    const src = (set === 'me' ? d.emoMe : d.emoChar)[k];
+    return `<div class="s-emo-cell"><button type="button" class="s-emo${src ? ' on' : ''}" data-emo-set="${set}" data-emo-key="${k}" aria-label="${k} 이모티콘 ${src ? '바꾸기' : '넣기'}">${src ? `<img src="${src}" alt="">` : '<span class="s-emo-plus">+</span>'}<span>${k}</span></button>${src ? `<button type="button" class="s-emo-del" data-emo-del="${set}:${k}" aria-label="${k} 이모티콘 지우기">×</button>` : ''}</div>`;
+  };
+  const grid = (set) => `<div class="s-emo-grid">${EMO_KEYS.map((k) => slot(set, k)).join('')}</div>`;
+  $('#emo-grids').innerHTML = d.emoSame !== false
+    ? `<div class="s-lbl s-gap">이모티콘</div>${grid('me')}`
+    : `<div class="s-lbl s-gap">내 이모티콘</div>${grid('me')}<div class="s-lbl s-gap">${esc(d.name || '캐릭터')} 이모티콘</div>${grid('ch')}`;
   // 말풍선 장식
   ['npc', 'pc'].forEach((k) => {
     const src = d[k === 'npc' ? 'decoNpc' : 'decoPc'];
@@ -1162,6 +1251,21 @@ $('#deco-file').addEventListener('change', async (e) => {
     state.draft[k] = url; state.draft[k + 'R'] = ratio; paintDraft();
   } catch (err) { toast(err.message); }
 });
+// 이모티콘 PNG 넣기·지우기 (투명 배경 유지, 긴 변 200px로 줄임)
+$('#emo-grids').addEventListener('click', (e) => {
+  const del = e.target.closest('[data-emo-del]');
+  if (del) { const [set, k] = del.dataset.emoDel.split(':'); delete state.draft[set === 'me' ? 'emoMe' : 'emoChar'][k]; paintDraft(); return; }
+  const b = e.target.closest('[data-emo-key]');
+  if (b) { state.emoTarget = [b.dataset.emoSet, b.dataset.emoKey]; $('#emo-file').click(); }
+});
+$('#emo-file').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f || !state.emoTarget) return;
+  try {
+    const { url } = await resizePng(f, 200);
+    const [set, k] = state.emoTarget;
+    state.draft[set === 'me' ? 'emoMe' : 'emoChar'][k] = url; paintDraft();
+  } catch (err) { toast(err.message); }
+});
 $('#set-avatar-btn').addEventListener('click', () => $('#set-avatar-file').click());
 $('#set-avatar').addEventListener('click', () => $('#set-avatar-file').click());
 $('#set-avatar-file').addEventListener('change', async (e) => {
@@ -1180,6 +1284,11 @@ $('#set-save').addEventListener('click', async () => {
     assetFields.decos = { [state.cur]: { npc: d.decoNpc || '', pc: d.decoPc || '' } };
   }
   if ((wallImg || null) !== (state.wallImages[state.cur] || null)) assetFields.walls = { [state.cur]: wallImg || '' };
+  if (JSON.stringify(d.emoMe || {}) !== JSON.stringify(state.settings.emoMe || {}) || JSON.stringify(d.emoChar || {}) !== JSON.stringify(state.settings.emoChar || {})) {
+    assetFields.emos = { [state.cur]: { me: d.emoMe || {}, ch: d.emoChar || {} } };
+  }
+  // 캐릭터가 쓸 수 있는 이모티콘 칸 (서버는 그림 없이 이 목록만 봄)
+  d.emoKeys = Object.keys((d.emoSame !== false ? d.emoMe : d.emoChar) || {}).filter((k) => EMO_KEYS.includes(k));
   // 설정창을 연 사이 기억이 자동 정리됐고 직접 고치지 않았으면 새 기억 유지
   const curChar = charById(state.cur) || {};
   if (d.memory === state.draftMemOrig && (curChar.memory || '') !== state.draftMemOrig) Object.assign(d, pick(curChar, ['memory', 'memSince', 'memAt']));
@@ -1226,7 +1335,7 @@ $('#btn-del-char').addEventListener('click', async () => {
   saveChars(); refreshView();
   syncSettings();
   delete state.wallImages[cid]; putBlob('wall:' + cid, null).catch(() => {});
-  uploadAssets({ avatars: { [cid]: '' }, decos: { [cid]: { npc: '', pc: '' } }, walls: { [cid]: '' } });
+  uploadAssets({ avatars: { [cid]: '' }, decos: { [cid]: { npc: '', pc: '' } }, walls: { [cid]: '' }, emos: { [cid]: null } });
   $('#settings').hidden = true;
   applyTheme(); openList();
   toast(`${name}을(를) 삭제했습니다.`);
@@ -1382,7 +1491,7 @@ async function updateMemory(cid, force) {
   try {
     const r = await api('/api/memory', {
       cid, settings: { name: c.name }, memory: c.memory || '',
-      messages: pend.map((m) => ({ role: m.role, text: m.text || '', ts: m.ts, call: m.call, dur: m.dur, hadImage: !!(m.image || m.img) }))
+      messages: pend.map((m) => ({ role: m.role, text: m.text || '', ts: m.ts, call: m.call, dur: m.dur, hadImage: !!(m.image || m.img), fx: m.fx, emo: m.emo, myReact: m.myReact, charReact: m.charReact }))
     });
     if (r.skipped || typeof r.memory !== 'string') return r.skipped || 'fail';
     const cc = charById(cid); if (!cc) return 'skip';
@@ -1427,7 +1536,11 @@ function openMsgMenu(id) {
   state.menuMsg = m;
   window.getSelection && window.getSelection().removeAllRanges();
   const canRegen = m.role === 'assistant' && !m.call && lastReplyGroup(state.cur).includes(m) && !state.replying;
-  $('#mm-copy').hidden = !m.text;
+  $('#mm-copy').hidden = !m.text || m.emo || isUnsent(m);
+  // 반응 줄: 캐릭터 말풍선에만 (내가 다는 반응)
+  const rr = $('.mm-react');
+  rr.hidden = m.role !== 'assistant' || !!m.call;
+  rr.querySelectorAll('[data-react]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.react === m.myReact)));
   $('#mm-regen').hidden = !canRegen;
   document.querySelectorAll('#list .picked').forEach((el) => el.classList.remove('picked'));
   const row = document.querySelector(`#list [data-id="${id}"]`);
@@ -1450,6 +1563,15 @@ function placeMsgMenu(row) {
   pop.style.top = (above ? r.top - h - 12 : Math.min(r.bottom + 12, window.innerHeight - h - 12)) + 'px';
   pop.classList.toggle('below', !above);
   arrow.style.left = Math.min(Math.max(14, r.left + r.width / 2 - left), w - 14) + 'px';
+  // 반응 줄은 메뉴 바깥쪽(말풍선 반대편)에 붙임
+  const rr = $('.mm-react');
+  if (!rr.hidden) {
+    const rw = rr.offsetWidth, rh = rr.offsetHeight, pt = parseFloat(pop.style.top);
+    let rt = above ? pt - rh - 8 : pt + h + 8;
+    if (above && rt < 8) rt = pt + h + 8;
+    rr.style.left = Math.min(Math.max(8, r.left + r.width / 2 - rw / 2), vw - rw - 8) + 'px';
+    rr.style.top = rt + 'px';
+  }
 }
 function closeMsgMenu() {
   $('#msg-menu').hidden = true;
@@ -1465,8 +1587,17 @@ async function deleteMsg(m) {
   queueSync({ id: m.id });
 }
 $('#msg-menu').addEventListener('click', async (e) => {
+  const rb = e.target.closest('[data-react]');
+  if (rb) {
+    if (Date.now() - (state.menuAt || 0) < 450) return;
+    const m = state.menuMsg; closeMsgMenu();
+    if (!m) return;
+    if (m.myReact === rb.dataset.react) delete m.myReact; else m.myReact = rb.dataset.react;
+    await putMsg(m); queueSync(m); renderList();
+    return;
+  }
   const b = e.target.closest('[data-act]');
-  if (!b && e.target.closest('.mm-pop')) return;
+  if (!b && (e.target.closest('.mm-pop') || e.target.closest('.mm-react'))) return;
   if (Date.now() - (state.menuAt || 0) < 450) return;   // 방금 뜬 메뉴는 잠깐 눌러도 반응 안 함
   const m = state.menuMsg, act = b && b.dataset.act;
   closeMsgMenu();
@@ -1514,6 +1645,9 @@ function previewOf(m) {
   if (!m) return { t: '대화를 시작해 보세요.', cls: 'empty' };
   if (m.call) return m.call === 'done' ? { t: '음성 통화 ' + fmtDur(m.dur) } : { t: m.call === 'missed' ? '부재중 전화' : '거절한 전화', cls: 'bad' };
   if (m.image || (m.img && !m.text)) return { t: '사진' };
+  if (m.emo) return { t: '이모티콘' };
+  if (isUnsent(m)) return { t: '메시지 전송 취소', cls: 'empty' };
+  if (m.fx === 'secret') return { t: '가려진 메시지' };
   return { t: m.text || '' };
 }
 function roomAvatar(c, cls) {
@@ -1581,6 +1715,124 @@ function addChar() {
   state.setTab = 'char';
   openSettings();
 }
+
+// ------------------------------------------------------------------ 프로필 창 (프사·이름 누르면)
+function agoText(ts) {
+  const d = Math.floor((Date.now() - ts) / 86400e3);
+  if (d <= 0) { const h = Math.floor((Date.now() - ts) / 3600e3); return h <= 0 ? '방금' : h + '시간 전'; }
+  return d + '일 전';
+}
+function renderProfile() {
+  const s = state.settings, p = state.profiles[state.cur] || {};
+  const av = s.avatar ? `<div class="pf-av" style="background-image:url('${s.avatar}')"></div>` : `<div class="pf-av">${esc((s.name || '?').slice(0, 1))}</div>`;
+  $('#profile').innerHTML = `<div class="pf-in">
+    <div class="pf-top"><button type="button" class="icon-btn" id="profile-close" aria-label="닫기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>${p.at ? `<span class="pf-chip">상태메시지 · ${agoText(p.at)} 변경</span>` : ''}</div>
+    ${p.bg ? `<div class="pf-bg"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>배경 사진</span><p>${esc(p.bg)}</p></div>` : ''}
+    <div class="pf-me">${av}<div class="pf-name">${esc(s.name)}</div><div class="pf-status${p.status ? '' : ' empty'}">${esc(p.status || '상태메시지가 없습니다.')}</div></div>
+    <div class="pf-line"></div>
+    <div class="pf-acts">
+      <button type="button" id="profile-back"><span><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></span>대화로 돌아가기</button>
+      <button type="button" data-open-settings><span><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span>캐릭터 설정</button>
+    </div></div>`;
+}
+function openProfile() {
+  closeEmoPanel();
+  renderProfile();
+  $('#profile').hidden = false;
+}
+document.addEventListener('click', (e) => { if (e.target.closest('#profile-back')) $('#profile').hidden = true; });
+$('#btn-profile-now').addEventListener('click', async () => {
+  const btn = $('#btn-profile-now');
+  if (btn.disabled) return;
+  btn.disabled = true;
+  toast('상태메시지를 만드는 중입니다…', 60000);
+  try {
+    await syncSettings();
+    const r = await api('/api/profile-now', { cid: state.cur });
+    if (r.ok && r.profile) {
+      state.profiles[state.cur] = r.profile; writeLS('cc.profiles', state.profiles);
+      $('#settings').hidden = true; applyTheme(); render(true); openProfile();
+      toast('상태메시지를 바꿨습니다.');
+    } else toast(r.skipped === 'quota' ? '지금은 AI 사용 한도를 다 써서 바꿀 수 없습니다.' : '상태메시지를 바꾸지 못했습니다.', 3600);
+  } catch (e) { toast(e.message, 4000); }
+  finally { btn.disabled = false; }
+});
+
+// ------------------------------------------------------------------ 이모티콘 판
+function emoPanelHtml() {
+  const mine = state.settings.emoMe || {};
+  const keys = EMO_KEYS.filter((k) => mine[k]);
+  if (!keys.length) return '<p class="emo-empty">아직 넣은 이모티콘이 없습니다.<br>설정 → 꾸미기 → 이모티콘에서 넣을 수 있습니다.</p>';
+  return `<div class="emo-grid">${keys.map((k) => `<button type="button" data-send-emo="${k}" aria-label="${k} 이모티콘 보내기"><img src="${mine[k]}" alt="" draggable="false"><span>${k}</span></button>`).join('')}</div>`;
+}
+function openEmoPanel() {
+  if (!state.settings.emoOn) return;
+  const el = $('#emo-panel');
+  el.innerHTML = emoPanelHtml();
+  el.hidden = false;
+  $('#msg').blur();
+  $('#composer').classList.add('emo-open');
+  const l = $('#list'); l.scrollTop = l.scrollHeight;
+}
+function closeEmoPanel() {
+  const el = $('#emo-panel'); if (!el || el.hidden) return;
+  el.hidden = true; $('#composer').classList.remove('emo-open');
+}
+$('#btn-emo').addEventListener('click', () => { if ($('#emo-panel').hidden) openEmoPanel(); else closeEmoPanel(); });
+$('#msg').addEventListener('focus', closeEmoPanel);
+$('#emo-panel').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-send-emo]'); if (!b) return;
+  closeEmoPanel();
+  const cid = state.cur;
+  state.error = false;
+  await addMessage({ cid, role: 'user', text: '', emo: b.dataset.sendEmo, read: false });
+  renderList(true);
+  clearTimeout(state.replyTimer);
+  state.replyTimer = setTimeout(() => reply(0, cid), 1400);
+});
+// 아이메시지 테마: + 버튼 → 사진 / 이모티콘
+function openPlusMenu() {
+  const m = $('#plus-menu'), r = $('#btn-photo').getBoundingClientRect();
+  m.hidden = false;
+  const pop = m.querySelector('.pm-pop');
+  pop.style.left = Math.max(8, r.left) + 'px';
+  pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+}
+$('#plus-menu').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-plus]');
+  $('#plus-menu').hidden = true;
+  if (!b) return;
+  if (b.dataset.plus === 'photo') $('#file').click(); else openEmoPanel();
+});
+
+// ------------------------------------------------------------------ 보내기 길게 누르기: 가려서 보내기 / 보냈다가 취소 / 크게 보내기
+function openSendMenu() {
+  if (!$('#msg').value.trim()) return;
+  const m = $('#send-menu'), r = $('#btn-send').getBoundingClientRect();
+  m.hidden = false;
+  const pop = m.querySelector('.sm-pop');
+  pop.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+  pop.style.bottom = (window.innerHeight - r.top + 8) + 'px';
+  if (navigator.vibrate) navigator.vibrate(8);
+}
+$('#send-menu').addEventListener('click', (e) => {
+  if (Date.now() - (state.sendMenuAt || 0) < 450) return;
+  const b = e.target.closest('[data-fx]');
+  $('#send-menu').hidden = true;
+  if (b) send(b.dataset.fx);
+});
+(function sendLongPress() {
+  const btn = $('#btn-send');
+  let t = null, fired = false;
+  btn.addEventListener('touchstart', () => {
+    fired = false; clearTimeout(t);
+    t = setTimeout(() => { t = null; fired = true; state.sendMenuAt = Date.now(); openSendMenu(); }, 450);
+  }, { passive: true });
+  const end = (e) => { clearTimeout(t); t = null; if (fired) { state.sendSkip = true; setTimeout(() => { state.sendSkip = false; }, 600); if (e.cancelable) e.preventDefault(); } };
+  btn.addEventListener('touchend', end, { passive: false });
+  btn.addEventListener('touchmove', () => { clearTimeout(t); t = null; }, { passive: true });
+  btn.addEventListener('contextmenu', (e) => { e.preventDefault(); state.sendMenuAt = 0; openSendMenu(); });
+})();
 
 // ------------------------------------------------------------------ boot
 // ------------------------------------------------------------------ 키보드 대응 (iOS)
