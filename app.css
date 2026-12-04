@@ -471,12 +471,12 @@ body:not(.set-kakao) .kakao-only{display:none}
 .in .b-react{right:-10px}
 .out .b-react{left:-10px}
 .b-react.r-heart{color:#F0436A}
-.msg.has-react{margin-top:12px}
+.theme-imessage .msg.has-react{margin-top:12px}
 /* 카톡: 반응은 말풍선 아래 모서리(시간 쪽), 시간을 안 가리게 안쪽으로 살짝 */
 .theme-kakao .b-react{top:auto;bottom:-14px}
 .theme-kakao .in .b-react{left:auto;right:-2px}
 .theme-kakao .out .b-react{right:auto;left:-2px}
-.theme-kakao .msg.has-react{margin-top:0;margin-bottom:14px}
+.theme-kakao .msg.has-react{margin-bottom:14px}
 /* ㅋㅋ 반응만 둥근 글꼴 */
 .b-react.r-ha,.mm-react button[data-react="ha"]{font-family:'Jua',var(--font,inherit);font-weight:400;font-size:13px;letter-spacing:0}
 .mm-react button[data-react="ha"]{font-size:17px}
