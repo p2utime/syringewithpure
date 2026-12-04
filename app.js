@@ -704,7 +704,7 @@ function buildHistory(cid = state.cur) {
   // 마지막 캐릭터 메시지 이후의 사진만 실제 이미지로 보냅니다
   return recent.map((m, i) => ({
     id: m.id, role: m.role, text: m.text || '', ts: m.ts,
-    needTr: m.trNeed && !m.tr ? true : undefined,
+    needTr: m.trNeed && !m.tr && offset + i > lastAssistant ? true : undefined,   // 마지막 답장 뒤에 보낸 말만 번역
     image: m.image && offset + i > lastAssistant ? m.image : undefined,
     hadImage: !!(m.image || m.img),
     call: m.call || undefined, dur: m.dur || undefined
@@ -796,6 +796,7 @@ async function reply(attempt = 0, cid = state.cur) {
     const ids = (data.items || []).map((it) => it.msgId);
     await applyUserTr(data.userTr);
     const trs = data.trs || [];
+    if (viewOf(cid).bilingual && !('trs' in data) && !state.trWarned) { state.trWarned = true; toast('서버(worker.js)가 예전 버전이라 번역이 나오지 않습니다.'); }
     for (let i = 0; i < bubbles.length; i++) {
       if (i > 0) { state.typing = true; renderList(); await sleep(Math.min(2200, 650 + bubbles[i].length * 45)); }
       state.typing = false;
@@ -1537,7 +1538,7 @@ function renderRooms() {
   }).join('');
   const left = MAX_CHARS - state.chars.length;
   const plus = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
-  const add = left > 0 ? `<button type="button" class="r-add" data-add-char><span class="r-add-ic">${plus}</span><span><b>캐릭터 추가</b><small>${left}명 더 추가할 수 있습니다</small></span></button>` : '';
+  const add = '';   // 목록 아래 "캐릭터 추가" 줄은 뺌 (위쪽 아이콘으로 추가)
   const head = kakao
     ? `<div class="r-head kk"><h1>채팅</h1>${left > 0 ? `<button type="button" class="icon-btn" data-add-char aria-label="캐릭터 추가"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/><path d="M12 8v5M9.5 10.5h5"/></svg></button>` : ''}</div>`
     : `<div class="r-head im"><span></span>${left > 0 ? `<button type="button" class="icon-btn" data-add-char aria-label="캐릭터 추가"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h8"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>` : ''}</div><h1 class="r-title">메시지</h1>`;
