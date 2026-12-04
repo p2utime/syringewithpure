@@ -788,6 +788,10 @@ async function applyUserTr(map) {
 }
 async function reply(attempt = 0, cid = state.cur) {
   if (state.replying && attempt === 0) { state.replyTimer = setTimeout(() => reply(0, cid), 1200); return; }
+  // 이미 앞 답장에서 다 받은 경우(빠르게 여러 번 보냈을 때 예약된 답장 등): 새로 보낸 말이 없으면 건너뜀
+  const usable = roomOf(cid).filter((m) => !m.failed && !m.call);
+  const lastMsg = usable[usable.length - 1];
+  if (!lastMsg || lastMsg.role !== 'user') return;
   state.replying = true;
   const settings = omit(viewOf(cid), BIG_KEYS);
   const room = roomOf(cid);
