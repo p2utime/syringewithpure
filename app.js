@@ -39,7 +39,7 @@ const SWATCHES = ['#2EA3E0', '#1677BA', '#FF8FAB', '#8E7CFF', '#2E2C29'];
 const APP_KEYS = ['theme', 'halftone'];          // 모든 방 공통 설정 (배경은 방마다 따로)
 const BIG_KEYS = ['avatar', 'decoNpc', 'decoPc', 'emoMe', 'emoChar'];        // 이미지: 설정 동기화 대신 assets로 주고받음
 const DECO_W = { '작게': 26, '보통': 34, '크게': 44 };
-const MAX_CHARS = 3;
+const MAX_CHARS = 5;
 const CHAR_COLORS = ['#2EA3E0', '#8E7CFF', '#FF8FAB', '#1677BA', '#2E2C29'];
 const WALLS = ['기본', '도트', '스카이', '하프톤 스카이', '별 하프톤'];
 
