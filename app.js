@@ -1066,9 +1066,9 @@ $('#file').addEventListener('change', async (e) => {
 });
 $('#preview-remove').addEventListener('click', () => { state.pendingImage = null; $('#preview').hidden = true; updateSendBtn(); });
 document.addEventListener('click', (e) => {
-  if (e.target.closest('[data-open-settings]')) { $('#profile').hidden = true; openSettings(); }
+  if (e.target.closest('[data-open-settings]')) { closeProfile(); openSettings(); }
   if (e.target.closest('[data-open-profile]') || e.target.closest('#list .msg.in .avatar')) openProfile();
-  if (e.target.closest('#profile-close')) $('#profile').hidden = true;
+  if (e.target.closest('#profile-close')) closeProfile();
   if (Date.now() - (state.menuAt || 0) > 600) {
     // 가려진 말풍선: 누르면 보이고 다시 누르면 가려짐 / 전송 취소: 누르면 취소된 내용
     const sec = e.target.closest('#list [data-secret]'), un = e.target.closest('#list [data-unsent]');
@@ -1725,6 +1725,7 @@ function agoText(ts) {
 function renderProfile() {
   const s = state.settings, p = state.profiles[state.cur] || {};
   const av = s.avatar ? `<div class="pf-av" style="background-image:url('${s.avatar}')"></div>` : `<div class="pf-av">${esc((s.name || '?').slice(0, 1))}</div>`;
+  if (state.settings.theme !== 'kakao') { $('#profile').innerHTML = profileIM(s, p); return; }
   $('#profile').innerHTML = `<div class="pf-in">
     <div class="pf-top"><button type="button" class="icon-btn" id="profile-close" aria-label="닫기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>${p.at ? `<span class="pf-chip">상태메시지 · ${agoText(p.at)} 변경</span>` : ''}</div>
     ${p.bg ? `<div class="pf-bg"><span><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>배경 사진</span><p>${esc(p.bg)}</p></div>` : ''}
@@ -1732,31 +1733,61 @@ function renderProfile() {
     <div class="pf-line"></div>
     <div class="pf-acts">
       <button type="button" id="profile-back"><span><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4V5Z"/></svg></span>대화로 돌아가기</button>
-      <button type="button" data-open-settings><span><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"/></svg></span>캐릭터 설정</button>
+      <button type="button" data-open-settings><span><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg></span>연락처 설정</button>
     </div></div>`;
+}
+// 아이메시지 테마 프로필: 옛날 iOS 연락처 느낌 (회색 바탕 + 아래에서 올라오는 안개 위 배경 사진 박스)
+function profileIM(s, p) {
+  const av = s.avatar ? `<div class="pfi-av" style="background-image:url('${s.avatar}')"></div>` : `<div class="pfi-av">${esc((s.name || '?').slice(0, 1))}</div>`;
+  const IMG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
+  return `<div class="pfi-cover" aria-hidden="true"></div><div class="pfi-in">
+    <div class="pfi-nav"><button type="button" id="profile-close"><svg width="13" height="21" viewBox="0 0 13 21" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 2 2.5 10.5 11 19"/></svg>뒤로</button><button type="button" data-open-settings>편집</button></div>
+    <div class="pfi-head">${av}<div class="pfi-name">${esc(s.name)}</div>
+      <div class="pfi-status${p.status ? '' : ' empty'}">${esc(p.status || '상태메시지가 없습니다.')}</div>
+      ${p.at ? `<div class="pfi-at">${agoText(p.at)} 변경</div>` : ''}
+      <div class="pfi-acts">
+        <button type="button" id="profile-back"><i><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.9 2 11.6c0 2.6 1.4 4.9 3.6 6.5-.2 1.4-1 2.6-1.9 3.4 2 0 3.8-.7 5.1-1.7 1 .3 2.1.4 3.2.4 5.5 0 10-3.9 10-8.6S17.5 3 12 3Z"/></svg></i><span>메시지</span></button>
+        <button type="button" id="pfi-now"><i><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg></i><span class="pfi-lb">상태 바꾸기</span></button>
+      </div></div>
+    ${p.bg ? `<div class="pfi-bg"><span>${IMG}배경 사진</span><p>${esc(p.bg)}</p></div>` : ''}
+  </div>`;
 }
 function openProfile() {
   closeEmoPanel();
   renderProfile();
-  $('#profile').hidden = false;
+  const el = $('#profile'), s = state.settings, photo = s.wall === 'custom' && state.wallImages[state.cur];
+  el.classList.toggle('has-photo', !!photo);
+  el.style.setProperty('--pf-photo', photo ? `url("${photo}")` : 'none');
+  el.hidden = false;
+  // 아이폰 맨 위 상태 표시줄도 프로필 배경색으로 (흰 띠가 뚝 끊기지 않게)
+  document.querySelector('meta[name=theme-color]').setAttribute('content', s.theme !== 'kakao' ? '#F2F2F7' : photo ? '#1B2633' : pfTop(s.accent || '#2EA3E0'));
 }
-document.addEventListener('click', (e) => { if (e.target.closest('#profile-back')) $('#profile').hidden = true; });
-$('#btn-profile-now').addEventListener('click', async () => {
-  const btn = $('#btn-profile-now');
+// 안개 배경 맨 위 색 (포인트 컬러 30% + 회청색)
+function pfTop(hex) { const a = hexRgb(hex), b = [118, 129, 141]; return 'rgb(' + a.map((c, i) => Math.round(c * 0.3 + b[i] * 0.7)).join(',') + ')'; }
+function closeProfile() {
+  $('#profile').hidden = true;
+  document.querySelector('meta[name=theme-color]').setAttribute('content', '#FFFFFF');
+}
+document.addEventListener('click', (e) => { if (e.target.closest('#profile-back')) closeProfile(); });
+// 상태메시지 지금 바꾸기 (설정 타일·아이메시지 프로필 버튼 공용)
+async function profileNow(btn, label) {
   if (btn.disabled) return;
   btn.disabled = true;
-  toast('상태메시지를 만드는 중입니다…', 60000);
+  const orig = label.textContent;
+  label.textContent = '바꾸는 중…';
   try {
     await syncSettings();
     const r = await api('/api/profile-now', { cid: state.cur });
     if (r.ok && r.profile) {
       state.profiles[state.cur] = r.profile; writeLS('cc.profiles', state.profiles);
       $('#settings').hidden = true; applyTheme(); render(true); openProfile();
-      toast('상태메시지를 바꿨습니다.');
+      toast('상태메시지가 바뀌었습니다.');
     } else toast(r.skipped === 'quota' ? '지금은 AI 사용 한도를 다 써서 바꿀 수 없습니다.' : '상태메시지를 바꾸지 못했습니다.', 3600);
   } catch (e) { toast(e.message, 4000); }
-  finally { btn.disabled = false; }
-});
+  finally { btn.disabled = false; label.textContent = orig; }
+}
+$('#btn-profile-now').addEventListener('click', () => { const b = $('#btn-profile-now'); profileNow(b, b.lastChild); });
+document.addEventListener('click', (e) => { const b = e.target.closest('#pfi-now'); if (b) profileNow(b, b.querySelector('.pfi-lb')); });
 
 // ------------------------------------------------------------------ 이모티콘 판
 function emoPanelHtml() {
