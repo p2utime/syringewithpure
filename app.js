@@ -1091,7 +1091,8 @@ document.addEventListener('click', (e) => {
     const sec = e.target.closest('#list [data-secret]'), un = e.target.closest('#list [data-unsent]');
     const row = (sec || un) && (sec || un).closest('[data-id]');
     const m = row && roomOf(state.cur).find((x) => x.id === row.dataset.id);
-    if (m && sec) { m._open = !m._open; renderList(); }
+    // 다시 그리지 않고 클래스만 바꿔서 흐림·투명도가 부드럽게 넘어가게
+    if (m && sec) { m._open = !m._open; sec.classList.toggle('open', m._open); sec.setAttribute('aria-label', m._open ? '가리기' : '가려진 메시지 보기'); }
     if (m && un) { m._peek = !m._peek; renderList(); }
   }
   if (e.target.id === 'retry') { state.error = false; reply(0, state.cur); }
