@@ -425,6 +425,14 @@ function reactChip(m) {
   const who = m.role === 'user' ? '캐릭터 반응' : '내 반응';
   return `<i class="b-react r-${k}" aria-label="${who}: ${(REACTS.find((r) => r[0] === k) || [])[1] || ''}">${reactIcon(k)}</i>`;
 }
+// 별표 지문: *만나고 귀가했다* → 화면에는 안 보이고 캐릭터에게만 상황으로 전달 (m.act)
+const ACT_RE = /\*([^*\n]+)\*/g;
+function splitAct(t) {
+  const acts = [];
+  const text = String(t || '').replace(ACT_RE, (_, x) => { if (x.trim()) acts.push(x.trim()); return ' '; }).replace(/[ \t]{2,}/g, ' ').replace(/ *\n */g, '\n').trim();
+  return { text, act: acts.join(' / ') };
+}
+function isNarr(m) { return !!(m && m.act && !m.text && !m.emo && !m.image && !m.call); }
 function isUnsent(m) { return m.fx === 'unsend' && Date.now() - m.ts > UNSEND_MS; }
 // 이모티콘 그림: 내 것은 내 세트, 캐릭터 것은 (같은 세트면 내 세트) 캐릭터 세트
 function emoSrc(m, s = state.settings) {
@@ -465,7 +473,7 @@ function renderList(forceBottom) {
   const list = $('#list');
   const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 120;
   const s = state.settings, kakao = s.theme === 'kakao';
-  const ms = state.messages;
+  const ms = state.messages.filter((m) => !isNarr(m));   // 지문만 있는 메시지는 화면에 안 그림
   let html = '';
   let lastOutIdx = -1;
   ms.forEach((m, i) => { if (m.role === 'user') lastOutIdx = i; });
@@ -569,6 +577,7 @@ function rowOf(m) {
   const r = { id: m.id, cid: m.cid || 'c1', role: m.role, text: m.text || '', ts: m.ts, img: !!(m.image || m.img), failed: !!m.failed };
   if (m.call) { r.call = m.call; r.dur = m.dur || 0; }
   if (m.tr) r.tr = m.tr;
+  if (m.act) r.act = m.act;
   ['fx', 'emo', 'myReact', 'charReact'].forEach((k) => { if (m[k]) r[k] = m[k]; });
   return r;
 }
@@ -671,6 +680,7 @@ async function syncNow() {
       if ((c.cleared && c.cleared[cid] || 0) > sm.ts) continue;
       const m = { id: sm.id, cid, role: sm.role, text: sm.text, ts: sm.ts, img: sm.img, failed: sm.failed, read: true };
       if (sm.tr) m.tr = sm.tr;
+      if (sm.act) m.act = sm.act;
       ['fx', 'emo', 'myReact', 'charReact'].forEach((k) => { if (sm[k]) m[k] = sm[k]; });
       if (sm.call) { m.call = sm.call; m.dur = sm.dur || 0; }
       roomOf(cid).push(m); await putMsg(m); changed = true;
@@ -736,15 +746,18 @@ async function markSeen(cid) {
 async function send(fx) {
   if (typeof fx !== 'string') fx = '';
   const ta = $('#msg');
-  const text = ta.value.trim();
+  const { text, act } = splitAct(ta.value.trim());
   const img = state.pendingImage;
-  if (!text && !img) return;
+  if (!text && !act && !img) return;
   ta.value = ''; autoGrow();
   state.pendingImage = null; $('#preview').hidden = true;
   state.error = false;
   const cid = state.cur;
   if (img) await addMessage({ cid, role: 'user', image: img, text: '', read: false });
-  if (text) await addMessage(Object.assign({ cid, role: 'user', text, read: false }, viewOf(cid).bilingual ? { trNeed: true } : {}, fx ? { fx } : {}));
+  if (text) await addMessage(Object.assign({ cid, role: 'user', text, read: false }, act ? { act } : {}, viewOf(cid).bilingual ? { trNeed: true } : {}, fx ? { fx } : {}));
+  else if (act) await addMessage({ cid, role: 'user', text: '', act, read: true });
+  // 지문만 보냈으면 답장을 받지 않고 다음 말과 함께 전달
+  if (!text && !img) { updateSendBtn(); toast('상황을 전달했습니다.', 1600); return; }
   if (fx === 'unsend') setTimeout(() => renderList(), UNSEND_MS + 300);
   updateSendBtn();
   renderList(true);
@@ -765,7 +778,7 @@ function buildHistory(cid = state.cur) {
     image: m.image && offset + i > lastAssistant ? m.image : undefined,
     hadImage: !!(m.image || m.img),
     call: m.call || undefined, dur: m.dur || undefined,
-    fx: m.fx || undefined, emo: m.emo || undefined, myReact: m.myReact || undefined, charReact: m.charReact || undefined
+    fx: m.fx || undefined, emo: m.emo || undefined, myReact: m.myReact || undefined, charReact: m.charReact || undefined, act: m.act || undefined
   }));
 }
 function inQuota() { return (state.config.quotaUntil || 0) > Date.now(); }
@@ -1646,7 +1659,7 @@ const PHONE_X = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" str
 function renderRooms() {
   const kakao = state.app.theme === 'kakao';
   const items = state.chars.map((c) => {
-    const room = roomOf(c.id), last = room[room.length - 1], n = unreadOf(c.id), pv = previewOf(last);
+    const room = roomOf(c.id), vis = room.filter((m) => !isNarr(m)), last = vis[vis.length - 1], n = unreadOf(c.id), pv = previewOf(last);
     const acc = c.accent || '#2EA3E0';
     const pvHtml = pv.cls === 'bad' ? `<span class="bad">${kakao ? '' : PHONE_X}${esc(pv.t)}</span>` : `<span class="${pv.cls || ''}">${esc(pv.t)}</span>`;
     const label = `${c.name}${n ? ', 안 읽은 메시지 ' + n + '개' : ''}`;
