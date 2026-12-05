@@ -39,7 +39,7 @@ const SWATCHES = ['#2EA3E0', '#1677BA', '#FF8FAB', '#8E7CFF', '#2E2C29'];
 const APP_KEYS = ['theme', 'halftone'];          // 모든 방 공통 설정 (배경은 방마다 따로)
 const BIG_KEYS = ['avatar', 'decoNpc', 'decoPc', 'emoMe', 'emoChar'];        // 이미지: 설정 동기화 대신 assets로 주고받음
 const DECO_W = { '작게': 26, '보통': 34, '크게': 44 };
-const MAX_CHARS = 5;
+const MAX_CHARS = 3;
 const CHAR_COLORS = ['#2EA3E0', '#8E7CFF', '#FF8FAB', '#1677BA', '#2E2C29'];
 const WALLS = ['기본', '도트', '스카이', '하프톤 스카이', '별 하프톤'];
 
@@ -875,7 +875,7 @@ async function reply(attempt = 0, cid = state.cur) {
       if (sentDuring) room.sort((x, y) => x.ts - y.ts);
       renderList();
     }
-    setTimeout(() => updateMemory(cid).catch(() => {}), 1500);
+    // 장기 기억 자동 정리는 끔 (기억 칸은 사용자가 직접 적음)
   } catch (e) {
     state.error = e.message !== 'no server';
     if (state.error) toast(e.message, 4000);
@@ -1505,26 +1505,10 @@ async function updateMemory(cid, force) {
   } finally { memBusy = false; }
 }
 function paintMemInfo(d) {
+  $('#mem-info').textContent = '직접 입력'; return;
   const at = d.memAt ? new Date(d.memAt) : null;
   $('#mem-info').textContent = at ? `최근 정리 ${at.getMonth() + 1}월 ${at.getDate()}일 ${hhmm(d.memAt)}` : '아직 정리 전';
 }
-$('#btn-mem').addEventListener('click', async () => {
-  const btn = $('#btn-mem');
-  if (btn.disabled) return;
-  btn.disabled = true; btn.textContent = '정리하는 중…';
-  try {
-    const r = await updateMemory(state.cur, true);
-    if (r === 'ok') {
-      Object.assign(state.draft, pick(charById(state.cur), ['memory', 'memSince', 'memAt']));
-      state.draftMemOrig = state.draft.memory;
-      $('#f-memory').value = state.draft.memory; paintMemInfo(state.draft);
-      toast('기억을 정리했습니다.');
-    } else if (r === 'none') toast('새로 정리할 대화가 없습니다.');
-    else if (r === 'quota') toast('지금은 AI 사용 한도를 다 써서 정리할 수 없습니다.', 3600);
-    else toast('정리하지 못했습니다. 잠시 뒤 다시 시도해야 합니다.', 3600);
-  } catch (e) { toast(e.message, 3600); }
-  finally { btn.disabled = false; btn.textContent = '지금 정리하기'; }
-});
 
 // ------------------------------------------------------------------ 메시지 길게 누르기 (복사·삭제·다시 받기)
 function lastReplyGroup(cid) {
