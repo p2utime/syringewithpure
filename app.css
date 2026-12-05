@@ -482,6 +482,9 @@ body:not(.set-kakao) .kakao-only{display:none}
 .mm-react button[data-react="ha"]{font-size:17px}
 .emo-msg{position:relative;max-width:132px}
 .emo-msg img{display:block;width:120px;max-width:100%;height:auto;-webkit-user-drag:none}
+/* 아이메시지 테마: 이모티콘도 보낸 쪽으로 정렬 (내 것은 오른쪽) */
+.theme-imessage .out .emo-msg{align-self:flex-end}
+.theme-imessage .in .emo-msg{align-self:flex-start}
 .theme-kakao .msg.is-emo .meta{align-self:flex-end}
 .bubble.emo-missing{color:#6E7B88!important;font-size:13px}
 /* 메시지 메뉴 반응 줄 */
