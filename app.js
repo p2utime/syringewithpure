@@ -754,8 +754,12 @@ async function send(fx) {
   state.error = false;
   const cid = state.cur;
   if (img) await addMessage({ cid, role: 'user', image: img, text: '', read: false });
-  if (text) await addMessage(Object.assign({ cid, role: 'user', text, read: false }, act ? { act } : {}, viewOf(cid).bilingual ? { trNeed: true } : {}, fx ? { fx } : {}));
-  else if (act) await addMessage({ cid, role: 'user', text: '', act, read: true });
+  // 줄바꿈으로 나눈 줄은 각각 말풍선 하나로 보냅니다 (지문은 첫 줄에 붙임)
+  const lines = text ? text.split('\n').map((x) => x.trim()).filter(Boolean) : [];
+  for (let i = 0; i < lines.length; i++) {
+    await addMessage(Object.assign({ cid, role: 'user', text: lines[i], read: false }, act && i === 0 ? { act } : {}, viewOf(cid).bilingual ? { trNeed: true } : {}, fx ? { fx } : {}));
+  }
+  if (!lines.length && act) await addMessage({ cid, role: 'user', text: '', act, read: true });
   // 지문만 보냈으면 답장을 받지 않고 다음 말과 함께 전달
   if (!text && !img) { updateSendBtn(); toast('상황을 전달했습니다.', 1600); return; }
   if (fx === 'unsend') setTimeout(() => renderList(), UNSEND_MS + 300);
@@ -1064,8 +1068,12 @@ function updateSendBtn() {
   $('#composer').classList.toggle('has-content', has);
 }
 
+const TOUCH_KB = matchMedia('(pointer: coarse)').matches;
+if (TOUCH_KB) $('#msg').setAttribute('enterkeyhint', 'enter');
 $('#msg').addEventListener('input', () => { autoGrow(); updateSendBtn(); });
 $('#msg').addEventListener('keydown', (e) => {
+  // 휴대폰 키보드: 엔터는 줄바꿈(보낼 때 말풍선이 나뉨), 전송은 버튼으로. PC: 엔터 전송, Shift+엔터 줄바꿈
+  if (TOUCH_KB) return;
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); }
 });
 $('#btn-send').addEventListener('click', () => { if (state.sendSkip) { state.sendSkip = false; return; } send(); });
